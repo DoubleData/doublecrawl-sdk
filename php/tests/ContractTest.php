@@ -160,7 +160,13 @@ final class ContractTest extends TestCase
 
         if ($replayable && $idsValid && $request['token']) {
             $sent = $this->sentRequest();
-            self::assertEquals(json_decode($request['body'] ?? '', true), json_decode((string) $sent->getBody(), true));
+            // The fixtures predate headerOrder: the SDK adds it in the order the headers were given.
+            /** @var array{headers: array<string, list<string>>, headerOrder?: list<string>} $expected */
+            $expected = json_decode($request['body'] ?? '', true);
+            if ($expected['headers'] !== []) {
+                $expected['headerOrder'] = array_keys($expected['headers']);
+            }
+            self::assertEquals($expected, json_decode((string) $sent->getBody(), true));
             self::assertSame($requestId, $sent->getHeaderLine('X-DD-Request-Id'));
             self::assertSame($sessionId ?? '', $sent->getHeaderLine('X-DD-Session-Id'));
             self::assertSame('Bearer ddr_contract_key', $sent->getHeaderLine('Authorization'));

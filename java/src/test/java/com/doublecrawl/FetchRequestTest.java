@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.doublecrawl.errors.ValidationException;
+import com.fasterxml.jackson.databind.JsonNode;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
@@ -102,5 +103,24 @@ class FetchRequestTest {
                 ValidationException.class,
                 () -> valid().timeout(Duration.ofSeconds(Long.MAX_VALUE)).build());
         valid().timeout(Duration.ofHours(24)).build();
+    }
+
+    @Test
+    void testHeaderOrderKeepsTheFirst64Names() throws Exception {
+        FetchRequest.Builder b = valid();
+        for (int i = 0; i < 70; i++) {
+            b.header("X-H" + i, "v");
+        }
+        JsonNode order = Fixtures.MAPPER.readTree(b.build().toJson()).get("headerOrder");
+        assertEquals(64, order.size());
+        for (int i = 0; i < 64; i++) {
+            assertEquals("X-H" + i, order.get(i).asText());
+        }
+    }
+
+    @Test
+    void testEmptyMethodIsGet() throws Exception {
+        JsonNode json = Fixtures.MAPPER.readTree(valid().method("").build().toJson());
+        assertEquals("GET", json.get("method").asText());
     }
 }

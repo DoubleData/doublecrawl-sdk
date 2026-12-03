@@ -16,13 +16,13 @@ import type { Route } from './route.js';
 
 /**
  * Headers to send to the target: an object (a list value sends the header once per item), or any iterable of
- * name/value pairs, such as an array, a `Headers` or a `Map`.
+ * name/value pairs, such as an array, a `Headers` or a `Map`. The order they are given in is sent along.
  */
 export type TargetHeaders = Record<string, string | readonly string[]> | Iterable<readonly [string, string]>;
 
 /** Options of `DoubleCrawl.fetch`. */
 export interface FetchOptions {
-  /** HTTP method for the target, default `GET`; sent upper-cased. */
+  /** HTTP method for the target, default `GET` (also for an empty string); sent upper-cased. */
   method?: string | undefined;
   /** Headers for the target. No `Accept-Encoding` is added unless you set it. */
   headers?: TargetHeaders | undefined;
@@ -59,6 +59,8 @@ const COUNTRY = /^[A-Za-z]{2}$/;
 /** The shortest fetch timeout: the service spends up to 85 s per request. */
 export const MIN_TIMEOUT_MS = 90_000;
 const RETRY_DELAY_MS = 1000;
+/** The most names the router takes in `headerOrder`. */
+const MAX_HEADER_ORDER = 64;
 
 /** Validates the call, sends it with retries and reads the answer; backs `DoubleCrawl.fetch`. */
 export async function fetchPage(config: FetchConfig, url: string, options: FetchOptions = {}): Promise<Page> {
@@ -118,11 +120,13 @@ function retryId(id: string, n: number): string {
 
 /** Errors of a `502 target_unreached` whose `X-DD-Retry-After-Ms` is 0: the service says to try again now. */
 const retryNow = new WeakSet<Error>();
+/** Errors answered under `X-DD-Session-State: rotated`: a new identity, so the call is never sent again unasked. */
+const rotated = new WeakSet<Error>();
 
-/** Whether a failed attempt may be sent again. */
-function retryable(err: unknown, method: string): boolean {
+/** @internal Whether a failed attempt may be sent again. */
+export function retryable(err: unknown, method: string): boolean {
   const idempotent = method === 'GET' || method === 'HEAD';
-  if (err instanceof APITimeoutError) return false;
+  if (err instanceof APITimeoutError || (err instanceof Error && rotated.has(err))) return false;
   // As its last node's error would be; with no node tried, nothing was reached.
   if (err instanceof APIUnavailableError) return !(err.cause instanceof APIConnectionError) || retryable(err.cause, method);
   if (err instanceof APIConnectionError) {
@@ -131,7 +135,7 @@ function retryable(err: unknown, method: string): boolean {
     return idempotent && (err.status === null || err.status >= 500);
   }
   if (err instanceof TargetUnreachedError) return retryNow.has(err);
-  return idempotent && err instanceof ServerError && err.status === 500 && err.code === 'internal_error';
+  return idempotent && err instanceof ServerError && err.status === 500;
 }
 
 /** Codes of a certificate the client rejected: a setup error that a retry cannot mend. */
@@ -162,10 +166,14 @@ function buildPayload(url: string, options: FetchOptions): { method: string } & 
   if (options.redirect !== undefined && options.redirect !== 'follow' && options.redirect !== 'manual') {
     throw new ValidationError(`redirect must be "follow" or "manual", got ${JSON.stringify(options.redirect)}`);
   }
+  const headers = targetHeaders(options.headers);
   return {
     url,
-    method: (options.method ?? 'GET').toUpperCase(),
-    headers: targetHeaders(options.headers),
+    method: (options.method || 'GET').toUpperCase(),
+    headers: Object.fromEntries(headers),
+    // The order the caller gave its headers in, kept by the service for application headers. The router
+    // rejects more than 64 names (maxHeaderOrderEntries); it places unlisted headers after the listed ones.
+    ...(headers.size > 0 && { headerOrder: [...headers.keys()].slice(0, MAX_HEADER_ORDER) }),
     ...(options.body !== undefined && { body: bodyBytes(options.body).toString('base64') }),
     ...(options.country !== undefined && { country: options.country.toLowerCase() }),
     ...(options.redirect === 'manual' && { redirect: 'manual' }),
@@ -186,7 +194,7 @@ function checkId(name: string, value: string | undefined): void {
   }
 }
 
-function targetHeaders(headers: TargetHeaders = {}): Record<string, string[]> {
+function targetHeaders(headers: TargetHeaders = {}): Map<string, string[]> {
   if (typeof headers !== 'object' || headers === null) {
     throw new ValidationError('headers must be an object or an iterable of [name, value] pairs');
   }
@@ -203,7 +211,7 @@ function targetHeaders(headers: TargetHeaders = {}): Record<string, string[]> {
     }
     grouped.set(name, [...(grouped.get(name) ?? []), ...(values as string[])]);
   }
-  return Object.fromEntries(grouped);
+  return grouped;
 }
 
 function bodyBytes(body: unknown): Buffer {
@@ -213,7 +221,8 @@ function bodyBytes(body: unknown): Buffer {
   throw new ValidationError('body must be a string, an ArrayBuffer or an ArrayBufferView');
 }
 
-function readAnswer(wire: WireResponse, requestId: string): Page {
+/** @internal The page of a target's answer; throws the error of any other. */
+export function readAnswer(wire: WireResponse, requestId: string): Page {
   const headers = new Headers();
   for (const [name, value] of wire.headers) headers.append(name, value);
   const answeredBy = headers.get('x-dd-answered-by');
@@ -268,5 +277,6 @@ function serviceError(status: number, headers: Headers, body: Buffer) {
     retryAfterMs: routerRetryAfterMs ?? retryAfterHeaderMs(headers),
   });
   if (err instanceof TargetUnreachedError && routerRetryAfterMs === 0) retryNow.add(err);
+  if (headers.get('x-dd-session-state') === 'rotated') rotated.add(err);
   return err;
 }

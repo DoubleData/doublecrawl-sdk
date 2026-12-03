@@ -38,6 +38,8 @@ final class DoubleCrawl
     private const MAX_DECODED_BYTES = 16 << 20;
     private const ID_PATTERN = '/^[A-Za-z0-9._-]{1,128}$/';
     private const HEADER_NAME_PATTERN = '/^[!#$%&\'*+.^_`|~0-9A-Za-z-]+$/';
+    /** The router rejects a longer headerOrder (its maxHeaderOrderEntries); it places unlisted headers after listed ones. */
+    private const MAX_HEADER_ORDER = 64;
 
     /** Read-only access to credits, usage, invoices, keys and agents, with the billing key. */
     public readonly Billing $billing;
@@ -115,8 +117,8 @@ final class DoubleCrawl
      * Fetches a page through DoubleCrawl.
      *
      * @param string $url absolute http or https URL of the page
-     * @param string $method HTTP method for the target, sent upper-cased
-     * @param array<string, string|array<string>> $headers headers for the target; a list sends every value in order
+     * @param string $method HTTP method for the target, sent upper-cased; empty means GET
+     * @param array<string, string|array<string>> $headers headers for the target; a list sends every value in order, and the order of the names is sent too
      * @param ?string $body request body bytes for the target
      * @param ?string $country two-letter country to fetch from; sent, takes effect when the service honours it
      * @param ?string $sessionId sends requests with the same id from one exit address
@@ -145,6 +147,7 @@ final class DoubleCrawl
             throw new ConfigurationException('No API key: pass apiKey or set DOUBLECRAWL_API_KEY');
         }
         $timeout ??= $this->timeout;
+        $method = $method === '' ? 'GET' : strtoupper($method);
         $deadline = Transport::now() + $timeout;
         self::validate($url, $headers, $country, $sessionId, $redirect, $requestId, $timeout);
         $payload = self::payload($url, $method, $headers, $body, $country, $redirect);
@@ -156,7 +159,7 @@ final class DoubleCrawl
             'X-DD-Session-Id' => $sessionId,
         ], fn(?string $value): bool => $value !== null), $payload);
 
-        return $this->send($request, $requestId, $sessionId, in_array(strtoupper($method), ['GET', 'HEAD'], true), $deadline, $timeout);
+        return $this->send($request, $requestId, $sessionId, in_array($method, ['GET', 'HEAD'], true), $deadline, $timeout);
     }
 
     /**
@@ -193,9 +196,11 @@ final class DoubleCrawl
             }
             $this->pause($previous = $failure, $retry, match (true) {
                 $failure instanceof ApiConnectionException => $idempotent && $status >= 500,
+                // The session's identity was replaced: sending again would quietly continue under the new one.
+                $response->getHeaderLine('X-DD-Session-State') === 'rotated' => false,
                 // "Now" is the service's own X-DD-Retry-After-Ms: 0; a bare Retry-After: 0 is not.
                 $failure instanceof TargetUnreachedException => Transport::intHeader($response, 'X-DD-Retry-After-Ms') === 0,
-                default => $idempotent && $status === 500 && $failure->errorCode === 'internal_error',
+                default => $idempotent && $status === 500,
             }, $deadline);
         }
     }
@@ -296,7 +301,11 @@ final class DoubleCrawl
     {
         $sent = array_map(fn(string|array $value): array => is_array($value) ? array_values($value) : [$value], $headers);
 
-        $payload = ['url' => $url, 'method' => strtoupper($method), 'headers' => (object) $sent];
+        $payload = ['url' => $url, 'method' => $method, 'headers' => (object) $sent];
+        if ($sent !== []) {
+            // The order the caller gave its headers in, kept by the service for application headers.
+            $payload['headerOrder'] = array_slice(array_keys($sent), 0, self::MAX_HEADER_ORDER);
+        }
         if ($body !== null) {
             $payload['body'] = base64_encode($body);
         }

@@ -33,9 +33,9 @@ module DoubleCrawl
     # @param timeout [Numeric] seconds a whole fetch call may take, retries included; at least 90
     # @param max_retries [Integer] 0 or more: how often a failed call is retried. For fetch only these failures are, and
     #   only while at least 90 s of the timeout remain after a 1 s pause: connection refused; for GET and HEAD
-    #   also a reset connection, a 5xx without X-DD-Answered-By, or +500 internal_error+; +502 target_unreached+
-    #   with +X-DD-Retry-After-Ms: 0+. Any other failure carries +retry_after_ms+ instead. See {Billing} for
-    #   its retries.
+    #   also a reset connection, a 5xx without X-DD-Answered-By, or the service's own 500; +502 target_unreached+
+    #   with +X-DD-Retry-After-Ms: 0+. Never an answer whose +X-DD-Session-State+ is +rotated+. Any other failure
+    #   carries +retry_after_ms+ instead. See {Billing} for its retries.
     # @param billing_timeout [Numeric] seconds a whole Billing call may take, retries included; above 0
     # @param nodes [Array<String>, nil] IPv4 addresses of the router nodes +fetch+ uses instead of finding them;
     #   +[]+ sends by hostname. See the README's "Router nodes"
@@ -67,9 +67,9 @@ module DoubleCrawl
     #
     # @param url [String] absolute http or https URL, sent exactly as given (non-ASCII allowed; whitespace and
     #   control characters not)
-    # @param method [String] HTTP method, sent upper-cased
+    # @param method [String] HTTP method, sent upper-cased; empty means GET
     # @param headers [Hash{String => String, Array<String>}, nil] headers for the target; an array sends each
-    #   value in order
+    #   value in order, and the order of the names is sent too
     # @param body [String, nil] request body; a non-binary string is sent as UTF-8
     # @param country [String, nil] two-letter country code; sent, takes effect when the service honours it
     # @param session_id [String, nil] runs the request in this session
@@ -85,6 +85,7 @@ module DoubleCrawl
       request_id: nil, timeout: nil)
       headers ||= {}
       validate(url, method, headers, body, country, session_id, redirect, request_id, timeout)
+      method = "GET" if method.empty?
       raise ConfigurationError, "no API key: pass api_key: or set DOUBLECRAWL_API_KEY" unless @api_key
 
       payload = payload(url, method, headers, body, country, redirect)
@@ -315,11 +316,14 @@ module DoubleCrawl
       end
     end
 
-    # Only the service's own X-DD-Retry-After-Ms: 0 says "now"; a Retry-After of 0 does not.
+    # Only the service's own X-DD-Retry-After-Ms: 0 says "now"; a Retry-After of 0 does not. A rotated
+    # session is never sent again: the caller decides whether to go on under the new identity.
     def retry_now?(error, headers, idempotent)
+      return false if headers["X-DD-Session-State"] == "rotated"
+
       case error
       when TargetUnreachedError then Wire.integer(headers["X-DD-Retry-After-Ms"]) == 0
-      when ServerError then idempotent && error.status == 500 && error.code == "internal_error"
+      when ServerError then idempotent && error.status == 500
       else false
       end
     end
@@ -331,7 +335,7 @@ module DoubleCrawl
         nil
       end
       data = {} unless data.is_a?(Hash) && data["code"].is_a?(String)
-      code = data.fetch("code", "unknown")
+      code = data["code"].to_s.empty? ? "unknown" : data["code"]
       message = (data["error"].is_a?(String) && !data["error"].empty?) ? data["error"] : code
       retry_after = Wire.integer(headers["Retry-After"])
       APIError.class_for(status, code).new(message, status: status, code: code,

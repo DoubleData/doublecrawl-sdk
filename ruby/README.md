@@ -129,8 +129,8 @@ unchanged. The other arguments are keywords:
 
 | Argument | Type | Default | Purpose |
 | --- | --- | --- | --- |
-| `method:` | `String` | `"GET"` | HTTP method for the target, sent upper-cased |
-| `headers:` | `Hash` | `{}` | Headers for the target, name to a `String` or an `Array` of them; an array sends the header once per item, in order |
+| `method:` | `String` | `"GET"` | HTTP method for the target, sent upper-cased; empty means `GET` |
+| `headers:` | `Hash` | `{}` | Headers for the target, name to a `String` or an `Array` of them; an array sends the header once per item, in order. The order of the names is sent too |
 | `body:` | `String` | `nil` | Body for the target; a binary (`ASCII-8BIT`) string is sent as its bytes, any other as UTF-8 |
 | `country:` | `String` | `nil` | Two-letter country code to fetch from, such as `"DE"` (see below) |
 | `session_id:` | `String` | `nil` | Send calls from one exit address, see [Sessions](#sessions) |
@@ -241,8 +241,11 @@ after the wait, and only on:
 - no usable router node (`APIUnavailableError`), as its last node's error would be, and for any method when no
   node was tried;
 - a connection that broke off before the answer or was not made within 5 seconds, a 5xx from something other
-  than the service, or a `500 internal_error`, for `GET` and `HEAD` only;
+  than the service, or a `500` from the service, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
+
+An error answer whose `X-DD-Session-State` is `rotated` is never retried: the session now has a new identity,
+and whether to go on under it is yours to decide.
 
 With the default 95-second timeout, a retry fits only when the first attempt failed within about 4 seconds;
 a later failure is returned as an error. A `GET` or `HEAD` whose answer was lost may still have reached the

@@ -81,6 +81,8 @@ type Error struct {
 	retryNow bool
 	// failure is how a send to a router node failed, for its health.
 	failure string
+	// rotated is set when the answer's X-DD-Session-State said the session rotated.
+	rotated bool
 }
 
 // Error returns "doublecrawl: <message> (status N, code C, request id R)", leaving out

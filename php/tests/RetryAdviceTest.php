@@ -1,0 +1,129 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DoubleCrawl\Tests;
+
+use DoubleCrawl\Exception\DoubleCrawlException;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Replays contract/retry-advice.json. The SDK retries on its own only a narrow part of "now": for GET, every
+ * "now" but a rotated session; for POST, only a refused connection and the untried-room 502.
+ *
+ * @phpstan-type Input array{
+ *     transport?: array{kind: string, status: int},
+ *     service?: array{status: int, code: string, apiOutcome?: string, sessionState?: string, headers?: list<array{string, string}>},
+ *     target: array{status: int, headers: list<array{string, string}>},
+ * }
+ * @phpstan-type Row array{name: string, input: Input, advice: ?array{when: string, why: string}}
+ */
+final class RetryAdviceTest extends TestCase
+{
+    use MocksHttp;
+
+    /** Rows not replayed, by name, with why. */
+    private const NOT_REPLAYED = [
+        'the caller aborted' => 'cannot be expressed: fetch is synchronous and has no abort',
+        'no router node usable' => 'cannot be expressed: the SDK sends to one base URL, there is no node pool',
+        'a refusal on the pin, session continued' => "differs from client: a target's answer is returned as a page, never retried",
+        'a relayed 429 on the pin, session continued' => "differs from client: a target's answer is returned as a page, never retried",
+        'a confined request error, relayed as a refusal on the pin' => "differs from client: a target's answer is returned as a page, never retried",
+        'a refusal on the pin with a time: now carries none' => "differs from client: a target's answer is returned as a page, never retried",
+    ];
+
+    public function testSdkRetriesFollowTheAdvice(): void
+    {
+        $advice = self::contract('retry-advice.json');
+        self::assertIsArray($advice);
+        /** @var list<Row> $rows */
+        $rows = $advice['rows'];
+        $names = array_column($rows, 'name');
+        self::assertSame([], array_values(array_diff(array_keys(self::NOT_REPLAYED), $names)), 'allowlisted rows missing from the file');
+
+        $mismatches = [];
+        foreach ($rows as $row) {
+            if (isset(self::NOT_REPLAYED[$row['name']])) {
+                continue;
+            }
+            $now = ($row['advice']['when'] ?? null) === 'now';
+            $why = $row['advice']['why'] ?? null;
+            $expected = [
+                'GET' => $now && $why !== 'session_rotated',
+                'POST' => ($row['input']['transport']['kind'] ?? null) === 'connect' || $why === 'untried_room',
+            ];
+            foreach ($expected as $method => $retry) {
+                if ($this->retried($row['input'], $method) !== $retry) {
+                    $mismatches[] = sprintf('%s %s: expected %s', $method, $row['name'], $retry ? 'a retry' : 'no retry');
+                }
+            }
+        }
+        self::assertSame([], $mismatches);
+    }
+
+    /** @param Input $input */
+    private function retried(array $input, string $method): bool
+    {
+        $sent = count($this->history);
+        $client = $this->client([self::answer($input), self::target()], maxRetries: 1);
+        try {
+            $client->fetch('https://example.com/', method: $method);
+        } catch (DoubleCrawlException) {
+        }
+
+        return count($this->history) - $sent === 2;
+    }
+
+    /**
+     * What the transport hands back for a row's input.
+     *
+     * @param Input $input
+     */
+    private static function answer(array $input): Response|\Throwable
+    {
+        $request = new Request('POST', 'https://api.doublecrawl.com/request');
+        if (isset($input['transport'])) {
+            $transport = $input['transport'];
+
+            return match ($transport['kind']) {
+                'connect' => new ConnectException('Connection refused', $request, null, ['errno' => 7]),
+                'reset' => new RequestException('Connection reset by peer', $request, null, null, ['errno' => 56]),
+                'timeout' => new ConnectException('Operation timed out', $request, null, ['errno' => 28]),
+                'not-api' => new Response($transport['status']),
+                default => throw new \UnexpectedValueException('transport kind ' . $transport['kind']),
+            };
+        }
+        if (isset($input['service'])) {
+            $service = $input['service'];
+            $headers = ['X-DD-Answered-By' => ['double-router']];
+            if (isset($service['sessionState'])) {
+                $headers['X-DD-Session-State'] = [$service['sessionState']];
+            }
+            if (isset($service['apiOutcome'])) {
+                $headers['X-DD-Api-Outcome'] = [$service['apiOutcome']];
+            }
+
+            return new Response($service['status'], self::headers($service['headers'] ?? [], $headers), json_encode(['code' => $service['code']], JSON_THROW_ON_ERROR));
+        }
+
+        return new Response($input['target']['status'], self::headers($input['target']['headers']));
+    }
+
+    /**
+     * @param list<array{string, string}> $pairs
+     * @param array<string, list<string>> $headers
+     * @return array<string, list<string>>
+     */
+    private static function headers(array $pairs, array $headers = []): array
+    {
+        foreach ($pairs as [$name, $value]) {
+            $headers[$name][] = $value;
+        }
+
+        return $headers;
+    }
+}

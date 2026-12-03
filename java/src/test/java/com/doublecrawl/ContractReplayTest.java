@@ -16,6 +16,7 @@ import com.doublecrawl.errors.ServerException;
 import com.doublecrawl.errors.TargetUnreachedException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.util.Base64;
 import java.util.List;
@@ -93,7 +94,15 @@ class ContractReplayTest {
 
             RecordedRequest received = server.takeRequest();
             if (ownTarget && idsValid && request.get("token").asBoolean()) {
-                assertEquals(target, MAPPER.readTree(received.getBody().readUtf8()));
+                // The fixtures predate headerOrder: the SDK adds it in the order the headers
+                // were given.
+                ObjectNode expected = target.deepCopy();
+                if (!target.get("headers").isEmpty()) {
+                    target.get("headers")
+                            .fieldNames()
+                            .forEachRemaining(expected.putArray("headerOrder")::add);
+                }
+                assertEquals(expected, MAPPER.readTree(received.getBody().readUtf8()));
                 assertEquals(requestId, received.getHeader("X-DD-Request-Id"));
                 assertEquals(sessionId, received.getHeader("X-DD-Session-Id"));
                 assertEquals("Bearer " + KEY, received.getHeader("Authorization"));

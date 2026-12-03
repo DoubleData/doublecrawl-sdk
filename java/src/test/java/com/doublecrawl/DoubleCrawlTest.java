@@ -103,7 +103,7 @@ class DoubleCrawlTest {
         assertEquals("POST", full.getMethod());
         assertEquals(
                 "{\"url\":\"https://example.com/\",\"method\":\"POST\",\"headers\":{\"X-A\":[\"1\"]},"
-                        + "\"body\":\"aGk=\",\"country\":\"de\",\"redirect\":\"manual\"}",
+                        + "\"headerOrder\":[\"X-A\"],\"body\":\"aGk=\",\"country\":\"de\",\"redirect\":\"manual\"}",
                 full.getBody().readUtf8());
         assertEquals("application/json", full.getHeader("Content-Type"));
         assertEquals("r-1", full.getHeader("X-DD-Request-Id"));
@@ -331,6 +331,28 @@ class DoubleCrawlTest {
     }
 
     @Test
+    void testHeaderOrderSentAsGiven() throws Exception {
+        delivered("ok");
+        client.fetch(
+                FetchRequest.builder("https://example.com/")
+                        .header("X-Zeta", "z")
+                        .header("Cookie", "a=1")
+                        .header("Accept", "text/html")
+                        .header("Cookie", "b=2")
+                        .build());
+        assertEquals(
+                MAPPER.readTree("[\"X-Zeta\",\"Cookie\",\"Accept\"]"),
+                sentJson().get("headerOrder"));
+    }
+
+    @Test
+    void testNoHeaderOrderWithoutHeaders() throws Exception {
+        delivered("ok");
+        client.fetch("https://example.com/");
+        assertFalse(sentJson().has("headerOrder"));
+    }
+
+    @Test
     void testNoAcceptEncodingByDefault() throws Exception {
         delivered("ok");
         client.fetch("https://example.com/");
@@ -403,6 +425,22 @@ class DoubleCrawlTest {
         assertEquals(
                 "target answered 200 (no outcome)",
                 assertThrows(RefusedException.class, noOutcome::raiseForOutcome).getMessage());
+    }
+
+    @Test
+    void testEmptyErrorCodeIsUnknown() {
+        for (String body : new String[] {"{\"code\":\"\"}", "{}", "not json"}) {
+            server.enqueue(
+                    new MockResponse()
+                            .setResponseCode(401)
+                            .addHeader("X-DD-Answered-By", "double-router")
+                            .setBody(body));
+            AuthenticationException e =
+                    assertThrows(
+                            AuthenticationException.class,
+                            () -> client.fetch("https://example.com/"));
+            assertEquals("unknown", e.code(), body);
+        }
     }
 
     @Test

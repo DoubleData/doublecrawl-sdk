@@ -131,7 +131,7 @@ final class FetchTest extends TestCase
             (string) $this->request(0)->getBody(),
         );
         self::assertSame(
-            '{"url":"https://example.com/a","method":"POST","headers":{"Accept":["text/html"]},'
+            '{"url":"https://example.com/a","method":"POST","headers":{"Accept":["text/html"]},"headerOrder":["Accept"],'
             . '"body":"' . base64_encode('héllo') . '","country":"de","redirect":"manual"}',
             (string) $this->request(1)->getBody(),
         );
@@ -143,6 +143,18 @@ final class FetchTest extends TestCase
         self::assertSame('s-1', $request->getHeaderLine('X-DD-Session-Id'));
         self::assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $this->request(0)->getHeaderLine('X-DD-Request-Id'));
         self::assertFalse($this->request(0)->hasHeader('X-DD-Session-Id'));
+    }
+
+    public function testEmptyMethodIsGet(): void
+    {
+        $client = $this->client([new Response(500, ['X-DD-Answered-By' => 'double-router'], '{"code":"internal_error"}'), self::target()], maxRetries: 1);
+
+        $client->fetch('https://example.com/', method: '');
+
+        self::assertCount(2, $this->history, 'retried as a GET');
+        $payload = json_decode((string) $this->request(0)->getBody(), true);
+        self::assertIsArray($payload);
+        self::assertSame('GET', $payload['method']);
     }
 
     public function testRedirectFollowIsOmitted(): void
@@ -180,6 +192,35 @@ final class FetchTest extends TestCase
             ['Accept' => ['text/html', 'application/json'], 'Cookie' => ['a=1', 'b=2']],
             $this->sentPayload()['headers'],
         );
+    }
+
+    public function testHeaderOrderSentAsGiven(): void
+    {
+        $this->client([self::target()])->fetch('https://example.com/', headers: [
+            'X-Zeta' => 'z',
+            'Cookie' => ['a=1', 'b=2'],
+            'Accept' => 'text/html',
+        ]);
+
+        self::assertSame(['X-Zeta', 'Cookie', 'Accept'], $this->sentPayload()['headerOrder']);
+    }
+
+    public function testHeaderOrderCappedAt64(): void
+    {
+        $names = array_map(fn(int $i): string => 'X-H' . $i, range(1, 70));
+        $this->client([self::target()])->fetch('https://example.com/', headers: array_fill_keys($names, 'v'));
+
+        $payload = $this->sentPayload();
+        self::assertSame(array_slice($names, 0, 64), $payload['headerOrder']);
+        self::assertIsArray($payload['headers']);
+        self::assertCount(70, $payload['headers']);
+    }
+
+    public function testNoHeaderOrderWithoutHeaders(): void
+    {
+        $this->client([self::target()])->fetch('https://example.com/');
+
+        self::assertArrayNotHasKey('headerOrder', $this->sentPayload());
     }
 
     public function testListHeaderValuesSentAsList(): void

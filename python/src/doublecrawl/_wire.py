@@ -24,7 +24,6 @@ from ._errors import (
     APIUnavailableError,
     ConfigurationError,
     DoubleCrawlError,
-    ServerError,
     TargetUnreachedError,
     ValidationError,
     api_error,
@@ -87,7 +86,12 @@ def build_request(
     if not _is_number(timeout) or timeout < FETCH_TIMEOUT_FLOOR:
         raise ValidationError(TIMEOUT_TOO_SHORT)
 
-    payload: dict[str, Any] = {"url": url, "method": method.upper(), "headers": _headers(headers)}
+    grouped = _headers(headers)
+    payload: dict[str, Any] = {"url": url, "method": (method or "GET").upper(), "headers": grouped}
+    if grouped:
+        # The order the caller gave its headers in, kept by the service for application headers.
+        # The router takes at most 64 names (maxHeaderOrderEntries) and places unlisted ones after.
+        payload["headerOrder"] = list(grouped)[:64]
     if body is not None:
         raw = body.encode() if isinstance(body, str) else body
         payload["body"] = base64.b64encode(raw).decode("ascii")
@@ -147,11 +151,15 @@ def settle(
     status, headers, body = answer
     try:
         return parse_answer(status, headers, body), False
-    except TargetUnreachedError as err:
-        # Only the service's own "0" means another route has room now; Retry-After: 0 does not.
-        return err, parse_int(headers.get("X-DD-Retry-After-Ms")) == 0
-    except ServerError as err:
-        return err, safe and status == 500 and err.code == "internal_error"
+    except APIError as err:
+        if headers.get("X-DD-Session-State") == "rotated":
+            # The session's identity was replaced: sending again would act under a new one.
+            return err, False
+        if isinstance(err, TargetUnreachedError):
+            # Only the service's own "0" means another route has room now; Retry-After: 0 does not.
+            return err, parse_int(headers.get("X-DD-Retry-After-Ms")) == 0
+        # Any 500 of the service is an internal error, whatever its code.
+        return err, safe and status == 500
     except APIConnectionError as err:
         return err, safe and status >= 500
     except DoubleCrawlError as err:
@@ -318,7 +326,7 @@ def _router_error(status: int, headers: httpx.Headers, body: bytes) -> APIError:
     if not isinstance(data, dict):
         data = {}
     code = data.get("code")
-    if not isinstance(code, str):
+    if not isinstance(code, str) or not code:
         code = "unknown"
     error = data.get("error")
     body_id = data.get("requestId")

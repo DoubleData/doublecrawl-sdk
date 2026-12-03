@@ -80,10 +80,14 @@ module DoubleCrawl
 
     # @return [String] the JSON body of +POST /request+, keys in wire order, absent ones omitted
     def payload(url, method, headers, body, country, redirect)
+      headers = headers.to_h { |name, value| [name.to_s, Array(value).map(&:to_s)] }
       JSON.generate({
         url: url,
         method: method.to_s.upcase,
-        headers: headers.to_h { |name, value| [name.to_s, Array(value).map(&:to_s)] },
+        headers: headers,
+        # The order the caller gave its headers in, kept by the service for application headers. The router
+        # rejects more than 64 names (maxHeaderOrderEntries); it places unlisted headers after the listed ones.
+        headerOrder: (headers.keys.first(64) unless headers.empty?),
         body: body && [(body.encoding == Encoding::BINARY) ? body : body.encode(Encoding::UTF_8)].pack("m0"),
         country: country&.downcase,
         redirect: (redirect if redirect == "manual")

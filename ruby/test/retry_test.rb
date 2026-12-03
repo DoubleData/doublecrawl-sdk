@@ -39,6 +39,23 @@ class RetryTest < Minitest::Test
     assert_in_delta 1, @clock.waits.first, 0.2
   end
 
+  def test_retry_any_service_500_get
+    stub_answers(:post, ROUTER, INTERNAL.merge(body: '{"code":"something_new"}'), DELIVERED)
+    assert_equal "ok", fetch.text
+    assert_equal 2, @requests.size
+  end
+
+  def test_no_retry_under_rotated_session
+    rotated = ROUTER_ERROR.merge("X-DD-Session-State" => "rotated")
+    unreached_now = {status: 502, headers: rotated.merge("X-DD-Retry-After-Ms" => "0"), body: '{"code":"target_unreached"}'}
+    [["GET", INTERNAL.merge(headers: rotated), DoubleCrawl::ServerError],
+      ["POST", unreached_now, DoubleCrawl::TargetUnreachedError]].each do |method, failure, error_class|
+      stub_answers(:post, ROUTER, failure, DELIVERED)
+      assert_raises(error_class) { fetch(method: method, session_id: "s1") }
+      assert_equal 1, @requests.size, method
+    end
+  end
+
   def test_retry_id_cut_to_128
     stub_answers(:post, ROUTER, *[INTERNAL] * 10, DELIVERED)
     fetch(request_id: "a" * 128, max_retries: 10, timeout: 200)

@@ -144,7 +144,7 @@ arguments:
 | Argument | Type | Default | Purpose |
 | --- | --- | --- | --- |
 | `method` | `string` | `'GET'` | HTTP method for the target, sent upper-cased |
-| `headers` | `array<string, string\|list<string>>` | `[]` | Headers for the target. A list sends the header once per item, in order |
+| `headers` | `array<string, string\|list<string>>` | `[]` | Headers for the target. A list sends the header once per item, in order. The order of the names is sent too |
 | `body` | `?string` | `null` | Body bytes for the target |
 | `country` | `?string` | `null` | Two-letter country code to fetch from, such as `'DE'`; sent; takes effect when the service honours it |
 | `sessionId` | `?string` | `null` | Send calls from one exit address, see [Sessions](#sessions) |

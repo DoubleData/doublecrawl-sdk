@@ -1,8 +1,8 @@
 package com.doublecrawl;
 
+import com.doublecrawl.errors.ApiException;
 import com.doublecrawl.errors.ConfigurationException;
 import com.doublecrawl.errors.DoubleCrawlException;
-import com.doublecrawl.errors.TargetUnreachedException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -189,9 +189,8 @@ public final class DoubleCrawl implements AutoCloseable {
         }
         try {
             return Answers.read(response, requestId);
-        } catch (TargetUnreachedException e) {
-            Long advisedMs = Answers.parseLong(response.header("X-DD-Retry-After-Ms"));
-            throw advisedMs != null && advisedMs == 0 ? new Retries.Now(e) : e;
+        } catch (ApiException e) {
+            throw Retries.mark(e, response);
         } catch (IOException e) {
             throw Answers.transportError(e, "the service", deadline, callTimeout);
         }

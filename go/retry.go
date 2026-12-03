@@ -23,6 +23,11 @@ func retryID(base string, n int) string {
 
 // retryFetch reports whether a failed Fetch may be asked again now.
 func retryFetch(method string, e *Error) bool {
+	// A rotated session left the identity the call ran under: asking again is the
+	// caller's choice, never an automatic one.
+	if e.rotated {
+		return false
+	}
 	idempotent := method == http.MethodGet || method == http.MethodHead
 	switch e.Kind {
 	case KindConnection:
@@ -36,7 +41,8 @@ func retryFetch(method string, e *Error) bool {
 		var last *Error
 		return !errors.As(e.cause, &last) || retryFetch(method, last)
 	case KindServer:
-		return idempotent && e.Status == http.StatusInternalServerError && e.Code == "internal_error"
+		// Any 500 of the service itself, whatever its code, as internal_error.
+		return idempotent && e.Status == http.StatusInternalServerError
 	case KindTargetUnreached:
 		return e.retryNow
 	}
