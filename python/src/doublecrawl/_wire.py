@@ -304,7 +304,7 @@ def _router_error(status: int, headers: httpx.Headers, body: bytes) -> APIError:
     if not isinstance(data, dict):
         data = {}
     code = data.get("code")
-    if not isinstance(code, str):
+    if not isinstance(code, str) or not code:
         code = "unknown"
     error = data.get("error")
     body_id = data.get("requestId")

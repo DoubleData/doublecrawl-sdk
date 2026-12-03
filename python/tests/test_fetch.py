@@ -407,6 +407,15 @@ def test_router_error_mapping(
     assert err.value.request_id == "rid"
 
 
+@pytest.mark.parametrize("body", [b'{"code": ""}', b"{}", b'{"code": null}'])
+def test_router_error_without_code_is_unknown(body: bytes, fetch: Fetch) -> None:
+    response = answer(400, [("X-DD-Answered-By", "double-router")], body)
+    with pytest.raises(doublecrawl.BadRequestError) as err:
+        fetch(Recorder(response))
+    assert err.value.code == "unknown"
+    assert err.value.message == "unknown"
+
+
 def test_router_error_not_json(fetch: Fetch) -> None:
     response = answer(
         503, [("X-DD-Answered-By", "double-router"), ("Retry-After", "2")], b"<html>busy</html>"
