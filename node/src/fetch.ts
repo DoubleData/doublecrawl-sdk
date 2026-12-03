@@ -109,11 +109,13 @@ function retryId(id: string, n: number): string {
 
 /** Errors of a `502 target_unreached` whose `X-DD-Retry-After-Ms` is 0: the service says to try again now. */
 const retryNow = new WeakSet<Error>();
+/** Errors answered under `X-DD-Session-State: rotated`: a new identity, so the call is never sent again unasked. */
+const rotated = new WeakSet<Error>();
 
 /** Whether a failed attempt may be sent again. */
 function retryable(err: unknown, method: string): boolean {
   const idempotent = method === 'GET' || method === 'HEAD';
-  if (err instanceof APITimeoutError) return false;
+  if (err instanceof APITimeoutError || (err instanceof Error && rotated.has(err))) return false;
   if (err instanceof APIConnectionError) {
     if ((err.cause as NodeJS.ErrnoException | undefined)?.code === 'ECONNREFUSED') return true;
     return idempotent && (err.status === null || err.status >= 500);
@@ -240,5 +242,6 @@ function serviceError(status: number, headers: Headers, body: Buffer) {
     retryAfterMs: routerRetryAfterMs ?? retryAfterHeaderMs(headers),
   });
   if (err instanceof TargetUnreachedError && routerRetryAfterMs === 0) retryNow.add(err);
+  if (headers.get('x-dd-session-state') === 'rotated') rotated.add(err);
   return err;
 }

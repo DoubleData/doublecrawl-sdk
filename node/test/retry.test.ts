@@ -97,6 +97,32 @@ describe('retry', () => {
     expect(server.received).toHaveLength(1);
   });
 
+  it('a 500 under a rotated session is not retried', async () => {
+    server.reply(
+      { ...internalError, headers: [...internalError.headers!, ['X-DD-Session-State', 'rotated']] },
+      targetReply('ok'),
+    );
+    await expect(client.fetch('https://example.com/', { sessionId: 's1' })).rejects.toThrow(ServerError);
+    expect(server.received).toHaveLength(1);
+  });
+
+  it('a retry-now 502 under a rotated session is not retried', async () => {
+    server.reply(
+      {
+        status: 502,
+        headers: [
+          ['X-DD-Answered-By', 'double-router'],
+          ['X-DD-Retry-After-Ms', '0'],
+          ['X-DD-Session-State', 'rotated'],
+        ],
+        body: '{"code":"target_unreached","error":"target unreached","requestId":"r"}',
+      },
+      targetReply('ok'),
+    );
+    await expect(client.fetch('https://example.com/', { method: 'POST' })).rejects.toThrow(TargetUnreachedError);
+    expect(server.received).toHaveLength(1);
+  });
+
   it('retry id is cut to at most 128 characters', async () => {
     server.reply(internalError, targetReply('ok'));
     const longId = 'a'.repeat(128);
