@@ -236,13 +236,13 @@ makes the request before it sends, for at most 2 seconds and only while it has 9
 Calls with the same session id go to the same node while it is usable; a move to another node is not an error.
 
 A node whose connection is refused, not made within 5 seconds, or fails the TLS handshake is left out for 5
-seconds, then 10, 20 and 60, and the call moves on to the next node. In Java the 5 seconds include the TLS
-handshake; in Python and Ruby the handshake has another 5 seconds. A call is not moved once its request was
-sent, because the node may have acted on it; the retry rules apply instead. A move needs 90 seconds of the
-call's timeout left, so with the default 95 seconds a connect that took the full 5 seconds ends the call with
-the unavailable error below; a 100-second timeout leaves room to move on. With no usable node a call waits at
-most 10 seconds (about 5 with the default timeout), then fails with that error, whose cause is the last node's
-error. The certificate is always checked against the base URL's host.
+seconds, then 10, 20 and 60, and the call moves on to the next node. In Node, Go, PHP and Java the 5
+seconds include the TLS handshake; in Python and Ruby the handshake has another 5 seconds. A call is not moved
+once its request was sent, because the node may have acted on it; the retry rules apply instead. A move needs
+90 seconds of the call's timeout left, so with the default 95 seconds a connect that took the full 5 seconds
+ends the call with the unavailable error below; a 100-second timeout leaves room to move on. With no usable
+node a call waits at most 10 seconds (about 5 with the default timeout), then fails with that error, whose
+cause is the last node's error. The certificate is always checked against the base URL's host.
 
 Routing applies when the base URL is `https` with a hostname (not an IP address or `localhost`) and no proxy
 applies; each guide lists the other cases that go by hostname. Billing calls always go by hostname. The node
