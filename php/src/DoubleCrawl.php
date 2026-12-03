@@ -35,6 +35,8 @@ final class DoubleCrawl
     private const MAX_DECODED_BYTES = 16 << 20;
     private const ID_PATTERN = '/^[A-Za-z0-9._-]{1,128}$/';
     private const HEADER_NAME_PATTERN = '/^[!#$%&\'*+.^_`|~0-9A-Za-z-]+$/';
+    /** The router rejects a longer headerOrder (its maxHeaderOrderEntries); it places unlisted headers after listed ones. */
+    private const MAX_HEADER_ORDER = 64;
 
     /** Read-only access to credits, usage, invoices, keys and agents, with the billing key. */
     public readonly Billing $billing;
@@ -233,7 +235,7 @@ final class DoubleCrawl
         $payload = ['url' => $url, 'method' => strtoupper($method), 'headers' => (object) $sent];
         if ($sent !== []) {
             // The order the caller gave its headers in, kept by the service for application headers.
-            $payload['headerOrder'] = array_keys($sent);
+            $payload['headerOrder'] = array_slice(array_keys($sent), 0, self::MAX_HEADER_ORDER);
         }
         if ($body !== null) {
             $payload['body'] = base64_encode($body);

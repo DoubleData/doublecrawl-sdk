@@ -193,6 +193,17 @@ final class FetchTest extends TestCase
         self::assertSame(['X-Zeta', 'Cookie', 'Accept'], $this->sentPayload()['headerOrder']);
     }
 
+    public function testHeaderOrderCappedAt64(): void
+    {
+        $names = array_map(fn(int $i): string => 'X-H' . $i, range(1, 70));
+        $this->client([self::target()])->fetch('https://example.com/', headers: array_fill_keys($names, 'v'));
+
+        $payload = $this->sentPayload();
+        self::assertSame(array_slice($names, 0, 64), $payload['headerOrder']);
+        self::assertIsArray($payload['headers']);
+        self::assertCount(70, $payload['headers']);
+    }
+
     public function testNoHeaderOrderWithoutHeaders(): void
     {
         $this->client([self::target()])->fetch('https://example.com/');
