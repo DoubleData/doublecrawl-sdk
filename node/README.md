@@ -125,7 +125,7 @@ authority are checked; the path, query and fragment are sent exactly as you wrot
 | Option | Type | Default | Purpose |
 | --- | --- | --- | --- |
 | `method` | `string` | `'GET'` | HTTP method for the target, sent upper-cased |
-| `headers` | object, `Headers`, `Map` or `[name, value][]` | none | Headers for the target. In an object, an array value sends the header once per item |
+| `headers` | object, `Headers`, `Map` or `[name, value][]` | none | Headers for the target. In an object, an array value sends the header once per item. Their order is sent too (a `Headers` sorts its names) |
 | `body` | `string \| ArrayBuffer \| ArrayBufferView` | none | Body for the target; a string is sent as UTF-8 |
 | `country` | `string` | none | Two-letter country code to fetch from, such as `'DE'` (see below) |
 | `sessionId` | `string` | none | Send calls from one exit address, see [Sessions](#sessions) |

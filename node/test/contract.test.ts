@@ -75,7 +75,9 @@ describe.skipIf(!hasContract)('contract replay', () => {
     expect(server.received).toHaveLength(1);
     if (target && idsValid && c.request.token) {
       const sent = server.received[0]!;
-      expect(JSON.parse(sent.body.toString('utf8'))).toEqual(JSON.parse(c.request.body!));
+      // The fixtures predate headerOrder: the SDK adds it in the order the headers were given.
+      const names = Object.keys(target.headers);
+      expect(JSON.parse(sent.body.toString('utf8'))).toEqual({ ...target, ...(names.length > 0 && { headerOrder: names }) });
       expect(sent.headers['x-dd-request-id']).toBe(requestId);
       expect(sent.headers['x-dd-session-id']).toBe(sessionId);
       expect(sent.headers.authorization).toBe(`Bearer ${KEY}`);
@@ -137,7 +139,7 @@ describe('request', () => {
       requestId: 'r-1',
     });
     expect(sentBody()).toBe(
-      '{"url":"https://example.com/a","method":"POST","headers":{"X-One":["a"]},' +
+      '{"url":"https://example.com/a","method":"POST","headers":{"X-One":["a"]},"headerOrder":["X-One"],' +
         `"body":"${Buffer.from('héllo').toString('base64')}","country":"de","redirect":"manual"}`,
     );
     expect(last().headers['x-dd-session-id']).toBe('s-1');
@@ -179,6 +181,28 @@ describe('request', () => {
 
     await client.fetch('https://example.com/', { headers: new Map([['Cookie', 'a=1'], ['X-Other', 'x']]) });
     expect(JSON.parse(sentBody()).headers).toEqual({ Cookie: ['a=1'], 'X-Other': ['x'] });
+  });
+
+  it('header order sent as given', async () => {
+    server.reply(targetReply('ok'));
+    await client.fetch('https://example.com/', {
+      headers: [
+        ['X-Zeta', 'z'],
+        ['Cookie', 'a=1'],
+        ['Accept', 'text/html'],
+        ['Cookie', 'b=2'],
+        ['42', 'n'],
+      ],
+    });
+    expect(JSON.parse(sentBody()).headerOrder).toEqual(['X-Zeta', 'Cookie', 'Accept', '42']);
+
+    await client.fetch('https://example.com/', { headers: { 'X-Zeta': 'z', Cookie: ['a=1', 'b=2'], Accept: 'a' } });
+    expect(JSON.parse(sentBody()).headerOrder).toEqual(['X-Zeta', 'Cookie', 'Accept']);
+
+    await client.fetch('https://example.com/', { headers: {} });
+    expect(JSON.parse(sentBody())).not.toHaveProperty('headerOrder');
+    await client.fetch('https://example.com/');
+    expect(JSON.parse(sentBody())).not.toHaveProperty('headerOrder');
   });
 
   it('no accept-encoding by default', async () => {

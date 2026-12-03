@@ -13,7 +13,7 @@ import { intHeader, Page, retryAfterHeaderMs } from './page.js';
 
 /**
  * Headers to send to the target: an object (a list value sends the header once per item), or any iterable of
- * name/value pairs, such as an array, a `Headers` or a `Map`.
+ * name/value pairs, such as an array, a `Headers` or a `Map`. The order they are given in is sent along.
  */
 export type TargetHeaders = Record<string, string | readonly string[]> | Iterable<readonly [string, string]>;
 
@@ -128,10 +128,13 @@ function buildPayload(url: string, options: FetchOptions): { method: string } & 
   if (options.redirect !== undefined && options.redirect !== 'follow' && options.redirect !== 'manual') {
     throw new ValidationError(`redirect must be "follow" or "manual", got ${JSON.stringify(options.redirect)}`);
   }
+  const headers = targetHeaders(options.headers);
   return {
     url,
     method: (options.method ?? 'GET').toUpperCase(),
-    headers: targetHeaders(options.headers),
+    headers: Object.fromEntries(headers),
+    // The order the caller gave its headers in, kept by the service for application headers.
+    ...(headers.size > 0 && { headerOrder: [...headers.keys()] }),
     ...(options.body !== undefined && { body: bodyBytes(options.body).toString('base64') }),
     ...(options.country !== undefined && { country: options.country.toLowerCase() }),
     ...(options.redirect === 'manual' && { redirect: 'manual' }),
@@ -152,7 +155,7 @@ function checkId(name: string, value: string | undefined): void {
   }
 }
 
-function targetHeaders(headers: TargetHeaders = {}): Record<string, string[]> {
+function targetHeaders(headers: TargetHeaders = {}): Map<string, string[]> {
   if (typeof headers !== 'object' || headers === null) {
     throw new ValidationError('headers must be an object or an iterable of [name, value] pairs');
   }
@@ -169,7 +172,7 @@ function targetHeaders(headers: TargetHeaders = {}): Record<string, string[]> {
     }
     grouped.set(name, [...(grouped.get(name) ?? []), ...(values as string[])]);
   }
-  return Object.fromEntries(grouped);
+  return grouped;
 }
 
 function bodyBytes(body: unknown): Buffer {
