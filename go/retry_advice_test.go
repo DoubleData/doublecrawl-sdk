@@ -42,7 +42,6 @@ type adviceRow struct {
 // adviceExceptions are the rows of contract/retry-advice.json this SDK does not
 // follow, each with why.
 var adviceExceptions = map[string]string{
-	"no router node usable":                                     "cannot be expressed: the SDK sends to one base URL, there is no node pool to run out of",
 	"a refusal on the pin, session continued":                   "differs from client: a target's answer is returned as a page, never retried",
 	"a relayed 429 on the pin, session continued":               "differs from client: a target's answer is returned as a page, never retried",
 	"a confined request error, relayed as a refusal on the pin": "differs from client: a target's answer is returned as a page, never retried",
@@ -93,7 +92,8 @@ func adviceAnswer(row adviceRow) (*http.Response, error) {
 // TestRetryAdvice replays contract/retry-advice.json. The SDK retries only part of
 // what the advice calls "now": a GET is retried exactly when the advice is "now"
 // and not for a rotated session, a POST only on a refused connection or the
-// service's untried-room 502.
+// service's untried-room 502. No usable router node is retried as its last node's
+// error, here a refused connect, for both methods, where the advice says "later".
 func TestRetryAdvice(t *testing.T) {
 	raw, err := os.ReadFile("../contract/retry-advice.json")
 	if errors.Is(err, fs.ErrNotExist) {
@@ -113,9 +113,10 @@ func TestRetryAdvice(t *testing.T) {
 			continue
 		}
 		for _, method := range []string{"GET", "POST"} {
-			want := row.Advice.When == "now" && row.Advice.Why != "session_rotated"
+			refused := row.Input.Transport != nil && (row.Input.Transport.Kind == "connect" || row.Input.Transport.Kind == "unavailable")
+			want := row.Advice.When == "now" && row.Advice.Why != "session_rotated" || refused
 			if method == "POST" {
-				want = row.Input.Transport != nil && row.Input.Transport.Kind == "connect" || row.Advice.Why == "untried_room"
+				want = refused || row.Advice.Why == "untried_room"
 			}
 			if got := adviceRetried(t, row, method); got != want {
 				t.Errorf("%s, %s: retried %v, want %v (advice %s/%s)", row.Name, method, got, want, row.Advice.When, row.Advice.Why)
@@ -133,18 +134,33 @@ func TestRetryAdvice(t *testing.T) {
 // Fetch would send it again.
 func adviceRetried(t *testing.T, row adviceRow, method string) bool {
 	t.Helper()
-	c, err := New(WithAPIKey("ddr_test_key"), WithBaseURL("http://router.invalid"),
-		WithHTTPClient(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { return adviceAnswer(row) })}))
+	opts := []Option{WithAPIKey("ddr_test_key"), WithBaseURL("http://router.invalid"),
+		WithHTTPClient(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { return adviceAnswer(row) })})}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if row.Input.Transport != nil {
+		switch row.Input.Transport.Kind {
+		case "aborted":
+			cancel()
+		case "unavailable":
+			// The one node refuses; with the 90 s floor left there is no wait for it.
+			refuse := func(context.Context, string, string) (net.Conn, error) {
+				return nil, &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
+			}
+			opts = append(opts, WithNodes("192.0.2.1"), WithHTTPClient(&http.Client{Transport: &http.Transport{DialContext: refuse}}))
+			ctx, cancel = context.WithTimeout(context.Background(), minTimeout)
+			defer cancel()
+		}
+	}
+	c, err := New(opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	if row.Input.Transport != nil && row.Input.Transport.Kind == "aborted" {
-		cancel()
-	}
 	payload, _ := json.Marshal(wireRequest{URL: "https://example.com/", Method: method})
 	_, e := c.send(ctx, payload, "rid", "", true, nil)
+	if row.Input.Transport != nil && row.Input.Transport.Kind == "unavailable" && (e == nil || e.Kind != KindUnavailable) {
+		t.Fatalf("%s: got %v, want an unavailable error", row.Name, e)
+	}
 	// Fetch retries when retryFetch says so and the pause before it is not cut short.
 	return e != nil && retryFetch(method, e) && ctx.Err() == nil
 }
