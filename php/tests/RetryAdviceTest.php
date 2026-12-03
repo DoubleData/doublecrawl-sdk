@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace DoubleCrawl\Tests;
 
+use DoubleCrawl\DoubleCrawl;
+use DoubleCrawl\Exception\ApiConnectionException;
+use DoubleCrawl\Exception\ApiUnavailableException;
 use DoubleCrawl\Exception\DoubleCrawlException;
+use DoubleCrawl\Nodes\Route;
+use DoubleCrawl\Transport;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Psr7\Request;
@@ -13,7 +18,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Replays contract/retry-advice.json. The SDK retries on its own only a narrow part of "now": for GET, every
- * "now" but a rotated session; for POST, only a refused connection and the untried-room 502.
+ * "now" but a rotated session; for POST, only a refused connection and the untried-room 502. No usable router node
+ * is retried as its last node's error, here a refused connection, where the advice says "later".
  *
  * @phpstan-type Input array{
  *     transport?: array{kind: string, status: int},
@@ -29,7 +35,6 @@ final class RetryAdviceTest extends TestCase
     /** Rows not replayed, by name, with why. */
     private const NOT_REPLAYED = [
         'the caller aborted' => 'cannot be expressed: fetch is synchronous and has no abort',
-        'no router node usable' => 'cannot be expressed: the SDK sends to one base URL, there is no node pool',
         'a refusal on the pin, session continued' => "differs from client: a target's answer is returned as a page, never retried",
         'a relayed 429 on the pin, session continued' => "differs from client: a target's answer is returned as a page, never retried",
         'a confined request error, relayed as a refusal on the pin' => "differs from client: a target's answer is returned as a page, never retried",
@@ -52,9 +57,10 @@ final class RetryAdviceTest extends TestCase
             }
             $now = ($row['advice']['when'] ?? null) === 'now';
             $why = $row['advice']['why'] ?? null;
+            $notReached = in_array($row['input']['transport']['kind'] ?? null, ['connect', 'unavailable'], true);
             $expected = [
-                'GET' => $now && $why !== 'session_rotated',
-                'POST' => ($row['input']['transport']['kind'] ?? null) === 'connect' || $why === 'untried_room',
+                'GET' => ($now && $why !== 'session_rotated') || $notReached,
+                'POST' => $notReached || $why === 'untried_room',
             ];
             foreach ($expected as $method => $retry) {
                 if ($this->retried($row['input'], $method) !== $retry) {
@@ -68,6 +74,12 @@ final class RetryAdviceTest extends TestCase
     /** @param Input $input */
     private function retried(array $input, string $method): bool
     {
+        if (($input['transport']['kind'] ?? null) === 'unavailable') {
+            // The client's queue waits seconds before it ends unavailable; the rule it then applies is asked directly.
+            $retryable = new \ReflectionMethod(DoubleCrawl::class, 'retryable');
+
+            return $retryable->invoke(null, self::unavailable(), in_array($method, ['GET', 'HEAD'], true)) === true;
+        }
         $sent = count($this->history);
         $client = $this->client([self::answer($input), self::target()], maxRetries: 1);
         try {
@@ -76,6 +88,19 @@ final class RetryAdviceTest extends TestCase
         }
 
         return count($this->history) - $sent === 2;
+    }
+
+    /** The one node refuses; with only the 90 s floor left the call does not queue. */
+    private static function unavailable(): ApiUnavailableException
+    {
+        $refused = new ConnectException('cURL error 7', new Request('POST', 'https://api.test/request'), null, ['errno' => 7, 'connect_time' => 0.0, 'appconnect_time' => 0.0]);
+        try {
+            (new Route('api.test', ['10.0.0.1'], fn(): ?array => null))->send(null, Transport::now() + 90, true, null, function () use ($refused): never {
+                throw new ApiConnectionException('Could not reach DoubleCrawl', null, $refused);
+            });
+        } catch (ApiUnavailableException $e) {
+            return $e;
+        }
     }
 
     /**
@@ -92,7 +117,8 @@ final class RetryAdviceTest extends TestCase
             return match ($transport['kind']) {
                 'connect' => new ConnectException('Connection refused', $request, null, ['errno' => 7]),
                 'reset' => new RequestException('Connection reset by peer', $request, null, null, ['errno' => 56]),
-                'timeout' => new ConnectException('Operation timed out', $request, null, ['errno' => 28]),
+                // After connecting: a connect that timed out is a connection error, retried for GET.
+                'timeout' => new ConnectException('Operation timed out', $request, null, ['errno' => 28, 'connect_time' => 0.001, 'appconnect_time' => 0.002]),
                 'not-api' => new Response($transport['status']),
                 default => throw new \UnexpectedValueException('transport kind ' . $transport['kind']),
             };
