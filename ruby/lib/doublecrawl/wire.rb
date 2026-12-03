@@ -14,28 +14,68 @@ module DoubleCrawl
     # Decoded bodies larger than this are kept as sent, so a small hostile body cannot exhaust memory.
     MAX_DECODED_BYTES = 16 << 20
 
-    # Sends +request+ to +uri+ and reads the whole answer within +remaining+ seconds.
+    TIMED_OUT = "DoubleCrawl did not answer within the timeout"
+
+    # Socket and protocol failures of an exchange.
+    FAILURES = [SystemCallError, IOError, SocketError, OpenSSL::SSL::SSLError, Net::ProtocolError,
+      Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError].freeze
+
+    # Sends +request+ to +uri+ and reads the whole answer within +remaining+ seconds. The error raised carries a
+    # +failure+: +:connect+ when no connection was made (TLS handshake included), +:reset+ when it failed
+    # after the request may have been written, +:timeout+ when the time ran out.
+    # @param ip [String, nil] connect to this IP, with no proxy; TLS and +Host+ stay the URI's host
+    # @param connect_timeout [Numeric, nil] seconds the TCP connect may take, and the TLS handshake after it
     # @return [Net::HTTPResponse]
     # @raise [APITimeoutError] when the time runs out first
     # @raise [APIConnectionError] when the exchange fails
-    def transmit(uri, request, remaining)
-      raise APITimeoutError, "DoubleCrawl did not answer within the timeout" unless remaining.positive?
+    def transmit(uri, request, remaining, ip: nil, connect_timeout: nil)
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      fail_with(APITimeoutError, TIMED_OUT, :timeout) unless remaining.positive?
 
-      http = Net::HTTP.new(uri.hostname, uri.port)
+      http = ip ? Net::HTTP.new(uri.hostname, uri.port, nil) : Net::HTTP.new(uri.hostname, uri.port)
+      http.ipaddr = ip if ip
       http.use_ssl = uri.is_a?(URI::HTTPS)
       http.max_retries = 0 # the caller decides about retries
-      http.open_timeout = http.read_timeout = http.write_timeout = remaining
-      # Socket timeouts restart on every read, so a slowly dripping answer would outlive them;
-      # Timeout.timeout bounds the whole exchange.
-      Timeout.timeout(remaining) { http.start { http.request(request) } }
-    rescue Timeout::Error
-      raise APITimeoutError, "DoubleCrawl did not answer within the timeout"
-    rescue SystemCallError, IOError, SocketError, OpenSSL::SSL::SSLError, Net::ProtocolError,
-      Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError => e
-      raise APIConnectionError, "could not reach DoubleCrawl: #{e.message}"
+      http.read_timeout = http.write_timeout = remaining
+      connect(http, [connect_timeout || remaining, remaining].min, remaining, ip)
+      left = remaining - (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started)
+      fail_with(APITimeoutError, TIMED_OUT, :timeout) unless left.positive?
+      begin
+        http.read_timeout = http.write_timeout = left
+        # Socket timeouts restart on every read, so a slowly dripping answer would outlive them;
+        # Timeout.timeout bounds the whole exchange.
+        Timeout.timeout(left) { http.request(request) }
+      rescue Timeout::Error
+        fail_with(APITimeoutError, TIMED_OUT, :timeout)
+      rescue *FAILURES => e
+        fail_with(APIConnectionError, "could not reach #{where(ip)}: #{e.message}", :reset)
+      end
     ensure
       # The timeout can interrupt Net::HTTP's own cleanup and leave the socket open.
       http.finish if http&.started?
+    end
+
+    # Opens the connection: the TCP connect within +limit+ seconds and the TLS handshake within another +limit+
+    # (Net::HTTP applies its open timeout to each, and closes the socket when either fails).
+    def connect(http, limit, remaining, ip)
+      http.open_timeout = limit
+      http.start
+    rescue Net::OpenTimeout
+      fail_with(APITimeoutError, TIMED_OUT, :timeout) if limit >= remaining
+      fail_with(APIConnectionError, "could not reach #{where(ip)}: not connected within #{limit} s", :connect)
+    rescue *FAILURES => e
+      fail_with(APIConnectionError, "could not reach #{where(ip)}: #{e.message}", :connect)
+    end
+
+    def where(ip)
+      ip ? "DoubleCrawl at #{ip}" : "DoubleCrawl"
+    end
+
+    # Raises +error_class+ with +message+ and +failure+; the error being handled becomes its cause.
+    def fail_with(error_class, message, failure)
+      error = error_class.new(message)
+      error.failure = failure
+      raise error
     end
 
     # @return [String] the JSON body of +POST /request+, keys in wire order, absent ones omitted

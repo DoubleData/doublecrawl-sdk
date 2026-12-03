@@ -132,9 +132,9 @@ class RetryTest < Minitest::Test
     stub_answers(:post, ROUTER, ->(_request) { INTERNAL.tap { @clock.now += 2 } }, DELIVERED)
     remaining = []
     transmit = DoubleCrawl::Wire.method(:transmit)
-    spy = lambda do |uri, request, seconds|
+    spy = lambda do |uri, request, seconds, **options|
       remaining << seconds
-      transmit.call(uri, request, seconds)
+      transmit.call(uri, request, seconds, **options)
     end
     DoubleCrawl::Wire.stub(:transmit, spy) { fetch(timeout: 95) }
     assert_equal 95, remaining[0]

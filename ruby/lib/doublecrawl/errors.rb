@@ -15,6 +15,11 @@ module DoubleCrawl
     # @return [Integer, nil] the HTTP status of an answer that did not come from the service
     attr_reader :status
 
+    # @api private
+    # @return [Symbol, nil] how a send failed: +:connect+ (never connected), +:reset+ (dropped after the request
+    #   may have been written) or +:timeout+
+    attr_accessor :failure
+
     # @param message [String]
     # @param status [Integer, nil] see {#status}
     def initialize(message, status: nil)
@@ -25,6 +30,9 @@ module DoubleCrawl
 
   # The service did not answer within the timeout.
   class APITimeoutError < APIConnectionError; end
+
+  # No router node was usable; +cause+ is the last node's error, if any.
+  class APIUnavailableError < APIConnectionError; end
 
   # Raised by {Page#raise_for_outcome} when the target said the resource is absent.
   class AbsentError < Error

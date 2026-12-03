@@ -2,6 +2,7 @@
 # DOUBLECRAWL_BILLING_KEY; prints "ok <n> <name>" per check and stops at the first failure.
 
 require "doublecrawl"
+require "resolv"
 require "securerandom"
 
 class CheckFailed < StandardError; end
@@ -58,6 +59,16 @@ CHECKS = [
   end],
   ["country is accepted", {}, lambda do |client|
     delivered(client.fetch("https://example.com/", country: "DE"))
+  end],
+  ["router nodes: an unreachable node is passed over", {}, lambda do |_client|
+    # 192.0.2.1 is a documentation address that never answers; 100 s leaves room to move on after its 5 s.
+    nodes = ["192.0.2.1", *Resolv.getaddresses("api.doublecrawl.com").grep(Resolv::IPv4::Regex)]
+    [nil, "sdk-verify-ruby-#{SecureRandom.hex(4)}-nodes"].each do |sid|
+      delivered(DoubleCrawl::Client.new(nodes: nodes, timeout: 100).fetch("https://example.com/", session_id: sid))
+    end
+  end],
+  ["router nodes off", {nodes: []}, lambda do |client|
+    delivered(client.fetch("https://example.com/"))
   end],
   ["local validation", {}, lambda do |client|
     raises(DoubleCrawl::ValidationError) { client.fetch("ftp://example.com/") }
