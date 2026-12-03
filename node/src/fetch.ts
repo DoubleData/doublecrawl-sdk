@@ -112,8 +112,8 @@ const retryNow = new WeakSet<Error>();
 /** Errors answered under `X-DD-Session-State: rotated`: a new identity, so the call is never sent again unasked. */
 const rotated = new WeakSet<Error>();
 
-/** Whether a failed attempt may be sent again. */
-function retryable(err: unknown, method: string): boolean {
+/** @internal Whether a failed attempt may be sent again. */
+export function retryable(err: unknown, method: string): boolean {
   const idempotent = method === 'GET' || method === 'HEAD';
   if (err instanceof APITimeoutError || (err instanceof Error && rotated.has(err))) return false;
   if (err instanceof APIConnectionError) {
@@ -187,7 +187,8 @@ function bodyBytes(body: unknown): Buffer {
   throw new ValidationError('body must be a string, an ArrayBuffer or an ArrayBufferView');
 }
 
-function readAnswer(wire: WireResponse, requestId: string): Page {
+/** @internal The page of a target's answer; throws the error of any other. */
+export function readAnswer(wire: WireResponse, requestId: string): Page {
   const headers = new Headers();
   for (const [name, value] of wire.headers) headers.append(name, value);
   const answeredBy = headers.get('x-dd-answered-by');
