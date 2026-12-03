@@ -519,6 +519,62 @@ class RouteTest < Minitest::Test
     two_nodes("https://10.9.9.9")
   end
 
+  def test_an_idle_session_older_than_the_limit_is_not_reused
+    server = server_on(TCPServer.new("127.0.0.1", 0))
+    routed = client(base_url: "http://api.test:#{server[:port]}", nodes: ["127.0.0.1"])
+    with_const(DoubleCrawl::Wire::Pool, :IDLE_TIMEOUT, 0.2) do
+      2.times { routed.fetch("https://example.com/") }
+      sleep 0.3
+      routed.fetch("https://example.com/")
+    end
+    assert_equal [1, 1, 2], server[:connections]
+  end
+
+  def test_threads_never_share_a_session
+    server = server_on(TCPServer.new("127.0.0.1", 0))
+    routed = client(base_url: "http://api.test:#{server[:port]}", nodes: ["127.0.0.1"])
+    pool = DoubleCrawl::Wire::Pool.new
+    in_use = {}
+    shared = []
+    lock = Mutex.new
+    pool.singleton_class.prepend(Module.new do
+      define_method(:checkout) do |key|
+        super(key).tap do |http|
+          next unless http
+
+          lock.synchronize do
+            shared << http if in_use[http]
+            in_use[http] = true
+          end
+        end
+      end
+      define_method(:checkin) do |key, http|
+        lock.synchronize { in_use.delete(http) }
+        super(key, http)
+      end
+    end)
+    pages = with_const(DoubleCrawl::Wire, :POOL, pool) do
+      Array.new(8) { Thread.new { Array.new(10) { routed.fetch("https://example.com/", method: "POST").text } } }
+        .flat_map(&:value)
+    end
+    assert_equal ["ok"] * 80, pages
+    assert_empty shared
+    assert_operator server[:accepts], :<=, 8, "sessions were reused"
+  end
+
+  def test_a_post_that_fails_on_a_reused_session_is_not_sent_again
+    server = server_on(TCPServer.new("127.0.0.1", 0), once: true)
+    options = {base_url: "http://api.test:#{server[:port]}", nodes: ["127.0.0.1"], max_retries: 3}
+    routed = client(**options)
+    routed.fetch("https://example.com/", method: "POST")
+    error = assert_raises(DoubleCrawl::APIConnectionError) { routed.fetch("https://example.com/", method: "POST") }
+    assert_equal :reset, error.failure
+    assert_equal [1, 1], server[:connections], "sent once, on the reused connection"
+    # The failed session was closed, not pooled: the next call (on a client whose node is not left out) connects anew.
+    client(**options).fetch("https://example.com/", method: "POST")
+    assert_equal [1, 1, 2], server[:connections]
+  end
+
   private
 
   def route(ips, **options)
@@ -662,8 +718,13 @@ class RouteTest < Minitest::Test
     routed = client(base_url: "#{base}:#{server[:port]}", nodes: nodes)
     sessions = nodes.map { |ip| (0..).lazy.map { |n| "s#{n}" }.find { |s| first_for(s, nodes) == ip } }
     calls = sessions + sessions.reverse
-    calls.each { |session| routed.fetch("https://example.com/", session_id: session) }
+    calls.each { |session| routed.fetch("https://example.com/", method: "POST", session_id: session) }
     assert_equal calls.map { |session| first_for(session, nodes) }, server[:locals]
+    # Calls go to node A, B, B, A: the second call to each node reuses that node's connection.
+    first, second = server[:connections]
+    assert_equal [first, second, second, first], server[:connections]
+    refute_equal first, second
+    assert_equal 2, server[:accepts]
   end
 
   # A server that accepts connections and never speaks.
@@ -686,10 +747,12 @@ class RouteTest < Minitest::Test
     {port: server.addr[1], closed: closed}
   end
 
-  # Serves "ok" from the target to every request, over TLS with +context+ if given; records the connections it
-  # accepted, each request head, the local address it reached and, over TLS, the SNI.
-  def server_on(tcp, context = nil)
-    record = {port: tcp.addr[1], accepts: 0, heads: [], locals: [], snis: []}
+  # Serves "ok" from the target to every request on connections it keeps alive, over TLS with +context+ if given;
+  # with +once+, answers only the first request on a connection and closes it after reading the second. Records
+  # the connections it accepted, each request head, the local address and the connection number it came on, and,
+  # over TLS, the SNI.
+  def server_on(tcp, context = nil, once: false)
+    record = {port: tcp.addr[1], accepts: 0, heads: [], locals: [], connections: [], snis: []}
     context&.servername_cb = lambda do |(_socket, name)|
       record[:snis] << name
       nil
@@ -697,31 +760,38 @@ class RouteTest < Minitest::Test
     thread = Thread.new do
       loop do
         raw = tcp.accept
-        record[:accepts] += 1
-        serve(raw, context, record)
+        number = record[:accepts] += 1
+        @servers << [raw, Thread.new { serve(raw, context, record, number, once) }]
       end
     end
     (@servers ||= []) << [tcp, thread]
     record
   end
 
-  def serve(raw, context, record)
+  def serve(raw, context, record, number, once)
     socket = raw
     if context
       socket = OpenSSL::SSL::SSLSocket.new(raw, context)
       socket.sync_close = true
       socket.accept
     end
-    head = +""
-    until head.end_with?("\r\n\r\n")
-      line = socket.gets or return # the client gave up, e.g. on the certificate
-      head << line
+    served = 0
+    loop do
+      head = +""
+      until head.end_with?("\r\n\r\n")
+        line = socket.gets or return # the client closed, or gave up, e.g. on the certificate
+        head << line
+      end
+      socket.read(head[/^content-length: *(\d+)/i, 1].to_i)
+      record[:heads] << head
+      record[:locals] << raw.local_address.ip_address
+      record[:connections] << number
+      return if once && served == 1
+
+      socket.write("HTTP/1.1 200 OK\r\nX-DD-Answered-By: target\r\nX-DD-Target-Outcome: delivered\r\n" \
+        "Content-Length: 2\r\n\r\nok")
+      served += 1
     end
-    socket.read(head[/^content-length: *(\d+)/i, 1].to_i)
-    record[:heads] << head
-    record[:locals] << raw.local_address.ip_address
-    socket.write("HTTP/1.1 200 OK\r\nX-DD-Answered-By: target\r\nX-DD-Target-Outcome: delivered\r\n" \
-      "Content-Length: 2\r\nConnection: close\r\n\r\nok")
   rescue IOError, SystemCallError, OpenSSL::SSL::SSLError
     nil
   ensure

@@ -112,8 +112,12 @@ number of at least 90, `billing_timeout:` is not a finite number above 0, `max_r
 of 0 or more, `nodes:` is not an `Array` of IPv4 addresses, or a key contains whitespace or control
 characters. Whitespace around a key is dropped first, so a key read from a file with a trailing newline works.
 
-A client can be shared across threads. Each call opens and closes its own connection. The router-node state
-of a client (see [Router nodes](#router-nodes)) is guarded by a lock.
+A client can be shared across threads. The router-node state of a client (see [Router nodes](#router-nodes)) is
+guarded by a lock. Connections stay open after a call and are reused, by one call at a time, for later calls to
+the same router node and base URL: at most 8 idle ones each, none idle for more than 4 seconds, well under the
+router's 2-minute idle timeout. All clients in a process share them; a forked child starts without any. There is
+no method to close them: an expired one is closed by the next call, any left over by the router. A request that
+fails on a reused connection is not sent again on its own; the [retry rules](#retries) apply as to any other.
 
 ## Fetching pages
 
