@@ -320,9 +320,12 @@ first call alone and wait for its answer; later calls can run in parallel. A ses
 
 ## Connections
 
-`fetch` spreads calls over several API servers behind `api.doublecrawl.com` and skips one that does not answer.
-Create one client and reuse it: it remembers which servers answer (see [Configuration](#configuration) for how
-connections are reused).
+`fetch` spreads calls over several API servers behind `api.doublecrawl.com` and skips one that does not answer. A
+server that refuses the connection is skipped at once. One that does not connect within 5 seconds is skipped by
+later calls; the same call moves on to another server only when its timeout is at least 100 seconds, because a call
+needs 90 seconds left to start an attempt (at the default 95 seconds it ends with the unavailable error). Create one
+client and reuse it: it remembers which servers answer (see [Configuration](#configuration) for how connections are
+reused).
 
 Pass `nodes: []` to send every call by hostname, for a proxy or a custom TLS setup. Calls also go by hostname
 when `Net::HTTP` would send them through a proxy from the environment: `http_proxy`, which `Net::HTTP` reads for

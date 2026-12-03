@@ -367,8 +367,11 @@ first call alone and wait for its answer; later calls can run in parallel. A ses
 
 ## Connections
 
-`Fetch` spreads calls over several API servers behind `api.doublecrawl.com` and skips one that does not answer.
-Create one `*Client` and share it: it remembers which servers answer and reuses its connections.
+`Fetch` spreads calls over several API servers behind `api.doublecrawl.com` and skips one that does not answer. A
+server that refuses the connection is skipped at once. One that does not connect within 5 seconds is skipped by
+later calls; the same call moves on to another server only when its timeout is at least 100 seconds, because a call
+needs 90 seconds left to start an attempt (at the default 95 seconds it ends with the unavailable error). Create one
+`*Client` and share it: it remembers which servers answer and reuses its connections.
 
 Use `WithNodes()` to send every call by hostname, for a proxy or a custom TLS setup. Calls also go by hostname
 when the client's transport sends the base URL through a proxy (its `Proxy` function, by default

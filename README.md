@@ -257,7 +257,10 @@ to 900 seconds idle, or 60 minutes after it began.
 
 ## Connections
 
-`fetch` spreads calls over several API servers behind `api.doublecrawl.com` and skips one that does not answer.
+`fetch` spreads calls over several API servers behind `api.doublecrawl.com` and skips one that does not answer. A
+server that refuses the connection is skipped at once. One that does not connect within 5 seconds is skipped by
+later calls; the same call moves on to another server only when its timeout is at least 100 seconds, because a
+call needs 90 seconds left to start an attempt (at the default 95 seconds it ends with the unavailable error).
 Create one client and reuse it: it remembers which servers answer and reuses its connections. An empty `nodes`
 list (`WithNodes()` in Go, `nodes(List.of())` in Java) sends every call by hostname, for proxies or custom TLS
 setups. When no server can be reached, `fetch` raises the unavailable error (`APIUnavailableError`,
