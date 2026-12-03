@@ -19,7 +19,7 @@ export type TargetHeaders = Record<string, string | readonly string[]> | Iterabl
 
 /** Options of `DoubleCrawl.fetch`. */
 export interface FetchOptions {
-  /** HTTP method for the target, default `GET`; sent upper-cased. */
+  /** HTTP method for the target, default `GET` (also for an empty string); sent upper-cased. */
   method?: string | undefined;
   /** Headers for the target. No `Accept-Encoding` is added unless you set it. */
   headers?: TargetHeaders | undefined;
@@ -135,7 +135,7 @@ function buildPayload(url: string, options: FetchOptions): { method: string } & 
   const headers = targetHeaders(options.headers);
   return {
     url,
-    method: (options.method ?? 'GET').toUpperCase(),
+    method: (options.method || 'GET').toUpperCase(),
     headers: Object.fromEntries(headers),
     // The order the caller gave its headers in, kept by the service for application headers. The router
     // rejects more than 64 names (maxHeaderOrderEntries); it places unlisted headers after the listed ones.

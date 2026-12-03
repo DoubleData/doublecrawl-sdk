@@ -155,6 +155,12 @@ describe('request', () => {
     }
   });
 
+  it('an empty method sends GET', async () => {
+    server.reply(targetReply('ok'));
+    await client.fetch('https://example.com/', { method: '' });
+    expect(JSON.parse(sentBody()).method).toBe('GET');
+  });
+
   it('sends a non-ascii url exactly as given', async () => {
     server.reply(targetReply('ok'));
     const url = 'https://bücher.example/ścieżka';
