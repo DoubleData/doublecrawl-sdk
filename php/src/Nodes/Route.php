@@ -193,8 +193,8 @@ final class Route
 
     /**
      * Refreshes the node set when due: the first call reads DNS; later ones ask one node for /nodes (a usable one
-     * first), falling back to DNS when it gives no list. Skipped while less than the floor and the ask's 2 s are
-     * left of the call, until a later call. Discovery never fails a call: errors leave the set as it was.
+     * first), falling back to DNS when it gives no list and the floor and 2 s are still left. Skipped while less
+     * than the floor and the ask's 2 s are left of the call, until a later call. Discovery never fails a call: errors leave the set as it was.
      */
     private function refresh(float $deadline): void
     {
@@ -210,7 +210,8 @@ final class Route
             $usable = $this->selector->order(null);
             $ips = $this->nodes->ips();
             $ip = current(array_intersect($ips, $usable)) ?: ($ips[0] ?? null);
-            if ($ip !== null && $this->ask($ip)) {
+            if ($ip !== null && ($this->ask($ip) || $deadline - ($this->now)() < self::FLOOR + self::NODES_TIMEOUT)) {
+                // A list answered; or the ask used the call's spare time, and DNS waits for the next due refresh.
                 $this->nodes->lastRefresh = ($this->now)();
 
                 return;

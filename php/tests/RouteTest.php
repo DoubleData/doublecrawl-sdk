@@ -329,6 +329,28 @@ final class RouteTest extends TestCase
         self::assertSame(['10.0.0.1'], $this->asked);
     }
 
+    public function testNoDnsFallbackOnceTheAskHasUsedTheBudget(): void
+    {
+        $slowFailure = function (string $ip): ?array {
+            $this->now += 2;
+
+            return null;
+        };
+        $route = $this->route(null, $slowFailure, ['10.0.0.1']);
+        $this->send($route);
+        $this->now += 30;
+
+        $this->send($route, null, [], 93.0);
+
+        self::assertSame(['10.0.0.1'], $this->asked);
+        self::assertSame(1, $this->lookups, 'no DNS with less than 92 s left after the ask');
+        self::assertSame(['10.0.0.1', '10.0.0.1'], $this->sends, 'the send still went to the current set');
+
+        $this->now += 30;
+        $this->send($route);
+        self::assertSame(2, $this->lookups, 'the next due refresh falls back to DNS');
+    }
+
     public function testRefreshAsksOneUsableNode(): void
     {
         $nodes = ['10.0.0.1', '10.0.0.2'];
