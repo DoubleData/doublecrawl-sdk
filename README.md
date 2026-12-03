@@ -43,6 +43,7 @@ Install commands for every SDK are under [Install](#install).
 - [Pages and outcomes](#pages-and-outcomes)
 - [Errors, retries and timeouts](#errors-retries-and-timeouts)
 - [Sessions](#sessions)
+- [Router nodes](#router-nodes)
 - [Billing API](#billing-api)
 - [Support](#support)
 - [Security](#security)
@@ -224,6 +225,42 @@ login or a cart. Inside a session a refused request is returned at once, with no
 use a session only when a flow needs one. DoubleCrawl does not store cookies; send them in the headers of each
 call. A page's session state is `new`, `continued` or `rotated` (a new exit address); a session expires after 60
 to 900 seconds idle, or 60 minutes after it began.
+
+## Router nodes
+
+The fetch API runs on several router nodes behind `api.doublecrawl.com`. `fetch` connects to them by address
+itself (PHP only through curl, with `ext-curl`). The first call reads the hostname's IPv4 addresses; after that
+the SDK asks a node for the current list every 30 seconds, every 5 seconds while a node is left out or a call
+waits. In Node, Python, Go, Ruby and Java a call starts the refresh and does not wait for it; in PHP a call
+makes the request before it sends, for at most 2 seconds and only while it has 92 seconds of its timeout left.
+Calls with the same session id go to the same node while it is usable; a move to another node is not an error.
+
+A node whose connection is refused, not made within 5 seconds, or fails the TLS handshake is left out for 5
+seconds, then 10, 20 and 60, and the call moves on to the next node. In Java the 5 seconds include the TLS
+handshake; in Python and Ruby the handshake has another 5 seconds. A call is not moved once its request was
+sent, because the node may have acted on it; the retry rules apply instead. A move needs 90 seconds of the
+call's timeout left, so with the default 95 seconds a connect that took the full 5 seconds ends the call with
+the unavailable error below; a 100-second timeout leaves room to move on. With no usable node a call waits at
+most 10 seconds (about 5 with the default timeout), then fails with that error, whose cause is the last node's
+error. The certificate is always checked against the base URL's host.
+
+Routing applies when the base URL is `https` with a hostname (not an IP address or `localhost`) and no proxy
+applies; each guide lists the other cases that go by hostname. Billing calls always go by hostname. The node
+list and its health belong to one client, so create one client and reuse it.
+
+| Language | `nodes` option | Unavailable error (a connection error) |
+| --- | --- | --- |
+| Node.js | `{ nodes: [...] }` | `APIUnavailableError` |
+| Python | `nodes=[...]` | `APIUnavailableError` |
+| Go | `WithNodes(ips...)` | `KindUnavailable` (`ErrUnavailable`) |
+| PHP | `nodes: [...]` | `ApiUnavailableException` |
+| Ruby | `nodes: [...]` | `APIUnavailableError` |
+| Java | `.nodes(List<String>)` | `ApiUnavailableException` |
+
+A list of IPv4 addresses uses only those nodes, never refreshed, also with an `http://` base URL; an empty list
+sends by hostname. A proxy wins over `nodes`. Details: [Node](./node#router-nodes) ·
+[Python](./python#router-nodes) · [Go](./go#router-nodes) · [PHP](./php#router-nodes) ·
+[Ruby](./ruby#router-nodes) · [Java](./java#router-nodes).
 
 ## Billing API
 
