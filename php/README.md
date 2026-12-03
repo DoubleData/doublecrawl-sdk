@@ -42,6 +42,7 @@ objects, typed exceptions, built on [Guzzle](https://docs.guzzlephp.org/).
 - [Retries](#retries)
 - [Timeouts](#timeouts)
 - [Sessions](#sessions)
+- [Router nodes](#router-nodes)
 - [Billing](#billing)
 - [Your own Guzzle client](#your-own-guzzle-client)
 - [Testing your code](#testing-your-code)
@@ -90,7 +91,8 @@ $balance = $client->billing->balance();
 echo "{$balance->total} credits left\n";
 ```
 
-Keep one client for many calls. It holds no open connections, so there is nothing to close.
+Keep one client for many calls. It holds no open connections, so there is nothing to close. It does hold what it
+knows about the router nodes (see [Router nodes](#router-nodes)).
 
 ## Configuration
 
@@ -106,6 +108,7 @@ Keep one client for many calls. It holds no open connections, so there is nothin
 | `billingTimeout` | | `30.0` | Seconds a whole billing call may take, retries included; more than `0` |
 | `maxRetries` | | `1` | How many times a failed call may be retried; `0` or more |
 | `httpClient` | | a new `GuzzleHttp\Client` | A `GuzzleHttp\ClientInterface` to send through, see [below](#your-own-guzzle-client) |
+| `nodes` | | | IPv4 addresses of the router nodes `fetch` uses instead of finding them; `[]` sends by hostname. See [Router nodes](#router-nodes) |
 
 An argument wins over its environment variable. Environment variables are read from `$_ENV`, then `$_SERVER`,
 then `getenv()`, so keys loaded by a framework's `.env` loader are found. Surrounding whitespace is stripped
@@ -116,7 +119,7 @@ fetch-only program needs no billing key.
 The constructor throws `ConfigurationException` for an option out of range, for a key that contains a control
 character (the message names the argument or variable, never the key), and for a base URL that is not an
 absolute `http://` or `https://` URL with a host, has a port outside 1–65535, contains whitespace, or carries a
-query or fragment.
+query or fragment. It also throws it when `nodes` holds anything but IPv4 addresses such as `'192.0.2.10'`.
 
 ```php
 use DoubleCrawl\DoubleCrawl;
@@ -217,6 +220,7 @@ Every exception the SDK throws is a `DoubleCrawl\Exception\DoubleCrawlException`
 | `ConfigurationException` | A constructor argument, key or base URL is invalid (see [Configuration](#configuration)); or a call needs a key that is not set |
 | `ApiConnectionException` | The service could not be reached, something other than the service answered (`status` is set then), or the Billing API answered with a body the SDK cannot read |
 | `ApiTimeoutException` | The call's timeout passed (a subclass of `ApiConnectionException`) |
+| `ApiUnavailableException` | No router node was usable; `getPrevious()` is the last node's error, if any (a subclass of `ApiConnectionException`) |
 | `AbsentException`, `RefusedException` | Thrown by `$page->raiseForOutcome()`; `$e->page` is the page |
 | `ApiException` | The service answered with an error. Base of the classes below |
 | `BadRequestException` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried |
@@ -255,12 +259,14 @@ The SDK retries a failed call at most `maxRetries` times (default `1`), only in 
 after the wait, and only on:
 
 - a refused connection, for any method;
-- a connection that broke off or gave no answer, a 5xx from something other than the service, or a
-  `500 internal_error`, for `GET` and `HEAD` only;
+- no usable router node (`ApiUnavailableException`), as its last node's error would be, and for any method when
+  no node was tried;
+- a connection that broke off, was not made in time or gave no answer, a 5xx from something other than the
+  service, or a `500 internal_error`, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
 
-With the default 95-second timeout, a retry fits only when the first attempt failed within about 4 seconds;
-a later failure is returned as an error. A `GET` or `HEAD` whose answer was lost may still have reached the
+A certificate that fails the check is never retried. With the default 95-second timeout, a retry fits only when
+the first attempt failed within about 4 seconds; a later failure is returned as an error. A `GET` or `HEAD` whose answer was lost may still have reached the
 target.
 
 A retry carries the request id with `.r1`, `.r2`… appended. Everything else is returned or thrown as is, with
@@ -281,7 +287,9 @@ Pass `maxRetries: 0` to turn retries off.
 - **`billingTimeout`** (default 30 seconds) is for `$client->billing` calls. It is set on the client only and can
   be any positive number of seconds. `timeout` never changes it.
 
-A call that runs out of time throws `ApiTimeoutException`. With `ext-curl` the deadline is exact. Without it,
+A call that runs out of time throws `ApiTimeoutException`. Within that time, a `fetch` connect, its TLS handshake
+included, has at most 5 seconds; one that is not done by then throws `ApiConnectionException`. With `ext-curl`
+the deadline is exact. Without it,
 Guzzle's stream handler applies the time left to each read, so a server that trickles bytes can keep a call past
 its timeout.
 
@@ -312,6 +320,54 @@ echo $first->sessionState, ' ', $second->sessionState, "\n"; // new continued
 when the session moved to a new exit address: drop cookies and tokens tied to the old address, and sign in again
 if the site needs it. DoubleCrawl does not store cookies; send them in the headers of each call. Send a session's
 first call alone and wait for its answer; later calls can run in parallel. A session expires after 60 to 900 seconds idle, or 60 minutes after it began; the next call then reports `new`.
+
+## Router nodes
+
+The fetch API runs on several router nodes behind `api.doublecrawl.com`. With `ext-curl`, `fetch` connects to
+them by address itself, instead of leaving the choice to the system's resolver:
+
+- **Finding them.** The first call reads the hostname's IPv4 addresses (A records) from DNS, within the system
+  resolver's own time limits. After that a call asks one node for the current list before it sends, every 30
+  seconds, every 5 seconds while a node is left out or the call waits. That request has at most 2 seconds, and is
+  made only while the call has at least 92 seconds of its timeout left; otherwise a later call makes it. A script
+  that makes a few calls therefore uses the DNS addresses; a long-running worker follows the list. An address
+  leaves the list after three answers without it. While no address is known, calls go by hostname.
+- **Sessions.** Calls with the same `sessionId` go to the same node while it is usable; calls without one are
+  spread at random. A session also works on another node, so a move is not an error; the same node only lets the
+  service reuse what it holds for the session.
+- **Failures.** A node whose connection is refused, not made within 5 seconds, or fails the TLS handshake is
+  left out for 5 seconds, then 10, 20 and 60 while it keeps failing, and the call moves on to the next node with
+  the same request id: the first node never saw it. A connection that drops after the request was sent, or a
+  call that runs out of time, is not moved to another node, because the node may have acted on it; it goes
+  through the [retry rules](#retries). A move needs at least 90 seconds of the call's timeout left: after a
+  connect that took the full 5 seconds, the default 95-second timeout leaves less, and the call throws
+  `ApiUnavailableException`; a `timeout` of 100 leaves room to move on.
+- **No usable node.** The call waits for one, at most 10 seconds and never so long that less than 90 seconds of
+  its timeout would be left (with the default 95-second timeout, about 5 seconds), then throws
+  `ApiUnavailableException`, whose `getPrevious()` is the last node's error.
+
+The certificate is always checked against the base URL's host (its IP address when the base URL has one), never
+against a node's address, and `Host` is that host. The list of nodes and their health belong to one client
+object, and live as long as it does: in a worker, create one client and reuse it.
+
+Routing applies when `baseUrl` is `https` with a hostname (not an IP address or `localhost`). Calls go by
+hostname instead when the Guzzle client would not send them through curl as they are: see
+[Your own Guzzle client](#your-own-guzzle-client). They also go by hostname when a proxy applies: Guzzle's
+`proxy` option for the base URL's scheme, or `https_proxy`, `HTTPS_PROXY`, `all_proxy` or `ALL_PROXY` (for an
+`http://` base URL, `http_proxy` and `HTTP_PROXY`) in the environment, read with `getenv()` on every call, also
+when `no_proxy` would exclude the host. The `nodes` argument overrides the default:
+
+```php
+use DoubleCrawl\DoubleCrawl;
+
+// Only these nodes, never refreshed; also with an http:// baseUrl.
+$pinned = new DoubleCrawl(nodes: ['192.0.2.10', '192.0.2.11']);
+// By hostname, as without routing.
+$plain = new DoubleCrawl(nodes: []);
+echo $plain->fetch('https://example.com/')->status, "\n"; // 200
+```
+
+A proxy wins over `nodes`. Billing calls always go by hostname.
 
 ## Billing
 
@@ -379,7 +435,15 @@ The SDK sets these request options on every request, so the client's own values 
 `ext-curl` it also sets its own `curl` option array, which replaces one set on your client: `CURLOPT_RESOLVE`,
 proxy or certificate settings made through `curl` are dropped, so use Guzzle's `proxy`, `verify` and `cert`
 options instead. That array makes each request use a fresh connection, so curl never sends a request a second
-time on its own.
+time on its own. For a request to a router node it also holds `CURLOPT_CONNECT_TO`, and `fetch` sets
+`connect_timeout` (5 seconds).
+
+`fetch` sends to the [router nodes](#router-nodes) only through a `GuzzleHttp\Client` whose handler is one of
+Guzzle's curl handlers (`CurlHandler`, `CurlMultiHandler`, or Guzzle's default, which picks them), with no
+`proxy` for the base URL's scheme, no `stream` option and no `curl` option array of its own. Any other client, a
+`MockHandler` or the stream handler for example, sends by hostname. A `curl` array on the client is not merged:
+the SDK's own array replaces it as before, and the client sends by hostname. Middleware runs as usual; one that
+changes the `curl` request option can undo the node choice.
 
 ## Testing your code
 

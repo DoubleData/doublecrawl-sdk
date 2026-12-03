@@ -59,8 +59,8 @@ final class ReadmeTest extends TestCase
     {
         $samples = self::samples();
 
-        self::assertCount(11, $samples);
-        self::assertSame(7, array_sum(array_map(fn(string $sample): int => (int) preg_match_all(self::SHOWN, $sample), $samples)));
+        self::assertCount(12, $samples);
+        self::assertSame(8, array_sum(array_map(fn(string $sample): int => (int) preg_match_all(self::SHOWN, $sample), $samples)));
     }
 
     #[DataProvider('readmeSamples')]

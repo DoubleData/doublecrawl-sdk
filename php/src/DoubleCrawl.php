@@ -7,10 +7,13 @@ namespace DoubleCrawl;
 use DoubleCrawl\Exception\ApiConnectionException;
 use DoubleCrawl\Exception\ApiException;
 use DoubleCrawl\Exception\ApiTimeoutException;
+use DoubleCrawl\Exception\ApiUnavailableException;
 use DoubleCrawl\Exception\ConfigurationException;
 use DoubleCrawl\Exception\DoubleCrawlException;
 use DoubleCrawl\Exception\TargetUnreachedException;
 use DoubleCrawl\Exception\ValidationException;
+use DoubleCrawl\Nodes\NodeSet;
+use DoubleCrawl\Nodes\Route;
 use GuzzleHttp\Client;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Psr7\Request;
@@ -28,7 +31,7 @@ final class DoubleCrawl
     /** Where billing calls go unless billingBaseUrl says otherwise. */
     public const DEFAULT_BILLING_BASE_URL = 'https://app.doublecrawl.com/api/v1';
 
-    private const MIN_TIMEOUT = 90.0;
+    private const MIN_TIMEOUT = Route::FLOOR;
     private const TIMEOUT_RULE = 'timeout must be finite and at least 90 s: the service spends up to 85 s per request';
     /** Decoded bodies larger than this are kept as sent, so a small hostile body cannot exhaust memory. */
     // zlib peaks near twice this while decoding; stream through inflate_add() if pages this large matter.
@@ -42,6 +45,8 @@ final class DoubleCrawl
     private readonly ?string $apiKey;
     private readonly string $baseUrl;
     private readonly Transport $transport;
+    /** Sends fetches over the router nodes; null when they go by hostname. */
+    private readonly ?Route $route;
 
     /**
      * @param ?string $apiKey API key; defaults to the DOUBLECRAWL_API_KEY environment variable ($_ENV, $_SERVER,
@@ -56,11 +61,14 @@ final class DoubleCrawl
      * @param ?ClientInterface $httpClient Guzzle client to send requests with. Every request the SDK sends
      *     sets its own `curl` option array, which replaces one set on this client (CURLOPT_RESOLVE, proxy or
      *     certificate settings there are dropped); use Guzzle's `proxy`, `verify` and `cert` options instead.
-     *     Without ext-curl, Guzzle's stream handler applies the timeout per read, so a server that trickles
-     *     bytes can keep a call past its timeout.
+     *     A client with a `curl` array, a proxy, or a handler other than Guzzle's curl handlers sends fetches by
+     *     hostname, not to the router nodes. Without ext-curl, Guzzle's stream handler applies the timeout per
+     *     read, so a server that trickles bytes can keep a call past its timeout.
+     * @param ?array<string> $nodes IPv4 addresses of the router nodes `fetch` uses instead of finding them; `[]`
+     *     sends by hostname. See the README's "Router nodes"
      *
      * @throws ConfigurationException when an option is out of range, a base URL is not an absolute http or https URL
-     *     without a query or fragment, or a key contains a control character
+     *     without a query or fragment, a key contains a control character, or nodes holds anything but IPv4 addresses
      */
     public function __construct(
         #[\SensitiveParameter]
@@ -73,18 +81,21 @@ final class DoubleCrawl
         float $billingTimeout = 30.0,
         private readonly int $maxRetries = 1,
         ?ClientInterface $httpClient = null,
+        ?array $nodes = null,
     ) {
         $problem = self::baseUrlProblem('baseUrl', $baseUrl)
             ?? self::baseUrlProblem('billingBaseUrl', $billingBaseUrl)
             ?? (self::isFetchTimeout($timeout) ? null : self::TIMEOUT_RULE)
             ?? (is_finite($billingTimeout) && $billingTimeout > 0 ? null : 'billingTimeout must be a finite number of seconds more than 0')
-            ?? ($maxRetries >= 0 ? null : 'maxRetries must be 0 or more');
+            ?? ($maxRetries >= 0 ? null : 'maxRetries must be 0 or more')
+            ?? ($nodes === null || self::isIpv4List($nodes) ? null : 'nodes must be a list of IPv4 addresses such as "192.0.2.10"');
         if ($problem !== null) {
             throw new ConfigurationException($problem);
         }
         $this->apiKey = self::key($apiKey, 'apiKey', 'DOUBLECRAWL_API_KEY');
         $this->baseUrl = rtrim($baseUrl, '/');
         $this->transport = new Transport($httpClient ?? new Client());
+        $this->route = self::route($this->baseUrl, $nodes === null ? null : array_values($nodes), $this->askNodes(...));
         $this->billing = new Billing(
             $this->transport,
             self::key($billingKey, 'billingKey', 'DOUBLECRAWL_BILLING_KEY'),
@@ -145,7 +156,7 @@ final class DoubleCrawl
             'X-DD-Session-Id' => $sessionId,
         ], fn(?string $value): bool => $value !== null), $payload);
 
-        return $this->send($request, $requestId, in_array(strtoupper($method), ['GET', 'HEAD'], true), $deadline, $timeout);
+        return $this->send($request, $requestId, $sessionId, in_array(strtoupper($method), ['GET', 'HEAD'], true), $deadline, $timeout);
     }
 
     /**
@@ -153,16 +164,21 @@ final class DoubleCrawl
      *
      * @param bool $idempotent whether the target method is GET or HEAD, so a request that may have arrived can be sent again
      */
-    private function send(RequestInterface $request, string $requestId, bool $idempotent, float $deadline, float $timeout): Page
+    private function send(RequestInterface $request, string $requestId, ?string $sessionId, bool $idempotent, float $deadline, float $timeout): Page
     {
+        $previous = null;
         for ($retry = 0; ; $retry++) {
             $id = $retry === 0 ? $requestId : self::retryId($requestId, $retry);
+            $sent = $request->withHeader('X-DD-Request-Id', $id);
+            $attempt = fn(?string $ip): ResponseInterface => $this->transport->send($sent, $deadline, $timeout, Route::CONNECT_TIMEOUT, $ip);
             try {
-                $response = $this->transport->send($request->withHeader('X-DD-Request-Id', $id), $deadline, $timeout);
+                $response = $this->route !== null && $this->transport->routable($sent->getUri())
+                    ? $this->route->send($sessionId, $deadline, $retry === 0, $previous, $attempt)
+                    : $attempt(null);
             } catch (ApiTimeoutException $e) {
                 throw $e;
             } catch (ApiConnectionException $e) {
-                $this->pause($e, $retry, $idempotent || Transport::couldNotConnect($e), $deadline);
+                $this->pause($previous = $e, $retry, self::retryable($e, $idempotent), $deadline);
                 continue;
             }
 
@@ -175,7 +191,7 @@ final class DoubleCrawl
             if ($failure === null) {
                 return self::page($response, $id);
             }
-            $this->pause($failure, $retry, match (true) {
+            $this->pause($previous = $failure, $retry, match (true) {
                 $failure instanceof ApiConnectionException => $idempotent && $status >= 500,
                 // "Now" is the service's own X-DD-Retry-After-Ms: 0; a bare Retry-After: 0 is not.
                 $failure instanceof TargetUnreachedException => Transport::intHeader($response, 'X-DD-Retry-After-Ms') === 0,
@@ -196,6 +212,56 @@ final class DoubleCrawl
             throw $failure;
         }
         Transport::sleep($delay);
+    }
+
+    /**
+     * Whether a connection error may be sent again: a refused connection for any method, any other for GET and
+     * HEAD, never a rejected certificate. No usable router node counts as its last node's error, and as a refused
+     * connection when no node was tried.
+     */
+    private static function retryable(ApiConnectionException $e, bool $idempotent): bool
+    {
+        if ($e instanceof ApiUnavailableException) {
+            $last = $e->getPrevious();
+
+            return $last instanceof ApiConnectionException ? self::retryable($last, $idempotent) : true;
+        }
+
+        return !Transport::certificateRejected($e) && ($idempotent || Transport::couldNotConnect($e));
+    }
+
+    /**
+     * Routing over the router nodes: for an https base URL with a hostname (not an IP address or localhost), or
+     * for the nodes given; never for `nodes: []`.
+     *
+     * @param ?list<string> $nodes
+     * @param callable(string): (list<string>|string|null) $askNodes
+     */
+    private static function route(string $baseUrl, ?array $nodes, callable $askNodes): ?Route
+    {
+        $uri = new Uri($baseUrl);
+        $host = $uri->getHost();
+        $dnsName = strtolower($host) !== 'localhost' && filter_var(trim($host, '[]'), FILTER_VALIDATE_IP) === false;
+        if ($nodes === null ? !($uri->getScheme() === 'https' && $dnsName) : $nodes === []) {
+            return null;
+        }
+
+        return new Route($host, $nodes, $askNodes);
+    }
+
+    /**
+     * Asks the router node at $ip for the current nodes, within the 2 s a refresh may take.
+     *
+     * @return list<string>|string|null see NodeSet::readAnswer()
+     *
+     * @throws ApiConnectionException when the node did not answer
+     */
+    private function askNodes(string $ip): array|string|null
+    {
+        $request = new Request('GET', $this->baseUrl . '/nodes', ['Authorization' => 'Bearer ' . $this->apiKey]);
+        $limit = Route::NODES_TIMEOUT;
+
+        return NodeSet::readAnswer($this->transport->send($request, Transport::now() + $limit, $limit, $limit, $ip));
     }
 
     /** `<id>.r<n>`, the id cut so the whole stays within 128 characters. */
@@ -316,6 +382,12 @@ final class DoubleCrawl
         }
 
         return null;
+    }
+
+    /** @param array<mixed> $nodes checked, since callers without static analysis may pass anything */
+    private static function isIpv4List(array $nodes): bool
+    {
+        return array_filter($nodes, fn(mixed $ip): bool => !NodeSet::isIpv4($ip)) === [];
     }
 
     private static function isFetchTimeout(float $timeout): bool
