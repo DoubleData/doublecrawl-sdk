@@ -202,6 +202,12 @@ class ClientTest < Minitest::Test
     assert_equal ["a=1", "b=2"], sent_json["headers"]["Cookie"]
   end
 
+  def test_empty_method_is_get
+    stub_router
+    client.fetch("https://example.com/", method: "")
+    assert_equal "GET", sent_json["method"]
+  end
+
   def test_header_order_capped_at_64_names
     stub_router
     names = (1..70).map { |i| "X-H#{i}" }

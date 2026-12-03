@@ -62,7 +62,7 @@ module DoubleCrawl
     #
     # @param url [String] absolute http or https URL, sent exactly as given (non-ASCII allowed; whitespace and
     #   control characters not)
-    # @param method [String] HTTP method, sent upper-cased
+    # @param method [String] HTTP method, sent upper-cased; empty means GET
     # @param headers [Hash{String => String, Array<String>}, nil] headers for the target; an array sends each
     #   value in order, and the order of the names is sent too
     # @param body [String, nil] request body; a non-binary string is sent as UTF-8
@@ -80,6 +80,7 @@ module DoubleCrawl
       request_id: nil, timeout: nil)
       headers ||= {}
       validate(url, method, headers, body, country, session_id, redirect, request_id, timeout)
+      method = "GET" if method.empty?
       raise ConfigurationError, "no API key: pass api_key: or set DOUBLECRAWL_API_KEY" unless @api_key
 
       payload = payload(url, method, headers, body, country, redirect)

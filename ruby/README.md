@@ -127,7 +127,7 @@ unchanged. The other arguments are keywords:
 
 | Argument | Type | Default | Purpose |
 | --- | --- | --- | --- |
-| `method:` | `String` | `"GET"` | HTTP method for the target, sent upper-cased |
+| `method:` | `String` | `"GET"` | HTTP method for the target, sent upper-cased; empty means `GET` |
 | `headers:` | `Hash` | `{}` | Headers for the target, name to a `String` or an `Array` of them; an array sends the header once per item, in order. The order of the names is sent too |
 | `body:` | `String` | `nil` | Body for the target; a binary (`ASCII-8BIT`) string is sent as its bytes, any other as UTF-8 |
 | `country:` | `String` | `nil` | Two-letter country code to fetch from, such as `"DE"` (see below) |
