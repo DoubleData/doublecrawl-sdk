@@ -389,6 +389,27 @@ class WireTest {
     }
 
     @Test
+    void testIpBaseKeepsOnePoolPerNode() throws Exception {
+        // Two node addresses that both reach this host: 127.0.0.1 and 0.0.0.0.
+        MockWebServer server = new MockWebServer();
+        server.start(InetAddress.getByName("0.0.0.0"), 0);
+        closing.add(server);
+        for (int i = 0; i < 3; i++) {
+            server.enqueue(delivered());
+        }
+        String base = "http://192.0.2.1:" + server.getPort() + "/";
+        Wire wire = wire(new OkHttpClient(), base);
+        exchange(wire, "127.0.0.1", base, 5_000).close();
+        exchange(wire, "0.0.0.0", base, 5_000).close();
+        exchange(wire, "127.0.0.1", base, 5_000).close();
+        List<Integer> sequence = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            sequence.add(server.takeRequest(1, TimeUnit.SECONDS).getSequenceNumber());
+        }
+        assertEquals(List.of(0, 0, 1), sequence, "a send to one node never rides another's");
+    }
+
+    @Test
     void testNodesOverHttpSendToTheNodeWithTheBaseHost() throws Exception {
         MockWebServer server = server();
         server.enqueue(delivered());

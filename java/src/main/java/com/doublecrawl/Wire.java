@@ -144,8 +144,8 @@ final class Wire {
 
     /**
      * A client whose connections all go to {@code ip}, while the URL, and with it {@code Host}, SNI
-     * and the certificate check, stay the base host's. Its own pool key ({@code Address} includes
-     * the DNS and the socket factory), so its connections serve this node only.
+     * and the certificate check, stay the base host's. Its own {@code Dns} instance makes its pool
+     * key ({@code Address}) unique, so its connections serve this node only.
      */
     private OkHttpClient forNode(String ip) {
         byte[] bytes = new byte[4];
@@ -153,15 +153,15 @@ final class Wire {
         for (int i = 0; i < 4; i++) {
             bytes[i] = (byte) Integer.parseInt(octets[i]);
         }
+        OkHttpClient.Builder b =
+                byHostname.newBuilder().dns(name -> List.of(InetAddress.getByAddress(name, bytes)));
         String host = base.host();
         if (host.indexOf(':') >= 0 || NodeSet.isIpv4(host)) {
-            // OkHttp connects to an IP-literal host without asking the DNS.
-            return byHostname.newBuilder().socketFactory(new ToNode(bytes)).build();
+            // OkHttp connects to an IP-literal host without asking the DNS; the DNS above still
+            // keys the pool, since Address equality ignores the socket factory.
+            b.socketFactory(new ToNode(bytes));
         }
-        return byHostname
-                .newBuilder()
-                .dns(name -> List.of(InetAddress.getByAddress(name, bytes)))
-                .build();
+        return b.build();
     }
 
     /** Sockets that connect to the node whatever address they are given, on its port. */
