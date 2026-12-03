@@ -10,6 +10,9 @@
   `ErrInsufficientCredits`, ...), mapped from the service's status and code.
 - Safe retries: refused connections, broken connections and internal errors on `GET`/`HEAD`, and immediate
   retries the service asks for, always within the call's timeout.
+- Router nodes: `Fetch` finds the service's router nodes, keeps a session on one node, leaves out a failing
+  node for a while, moves a call that reached no node to the next one, and waits briefly while none is usable;
+  `WithNodes` option and `KindUnavailable` / `ErrUnavailable`.
 - Billing API through `Client.Billing()`: `Balance`, `Usage`, `Invoices`, `Keys` and `Agents`, with credits as
   `int64`, timestamps as `time.Time` and retries on `429`/`503`.
 - Separate `WithTimeout` (fetch, default 95 s) and `WithBillingTimeout` (billing, default 30 s).

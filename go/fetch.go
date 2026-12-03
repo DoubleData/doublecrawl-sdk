@@ -9,10 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/http/httptrace"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -83,8 +87,10 @@ func (c *Client) Fetch(ctx context.Context, target string, opts *FetchOptions) (
 
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	var last *Error
 	for attempt := 0; ; attempt++ {
-		page, err := c.send(ctx, payload, retryID(requestID, attempt), opts.SessionID)
+		page, err := c.send(ctx, payload, retryID(requestID, attempt), opts.SessionID, attempt == 0, last)
+		last = err
 		if err == nil {
 			return page, nil
 		}
@@ -97,8 +103,27 @@ func (c *Client) Fetch(ctx context.Context, target string, opts *FetchOptions) (
 	}
 }
 
-// send makes one attempt of a Fetch.
-func (c *Client) send(ctx context.Context, payload []byte, requestID, sessionID string) (*Page, *Error) {
+// send makes one send of a Fetch: through the router nodes when routing applies,
+// else by hostname. previous is the error of the send before, if any.
+func (c *Client) send(ctx context.Context, payload []byte, requestID, sessionID string, first bool, previous *Error) (*Page, *Error) {
+	attempt := func(ip string) (*answer, *Error) { return c.attempt(ctx, payload, requestID, sessionID, ip) }
+	var a *answer
+	var err *Error
+	if c.route == nil {
+		a, err = attempt("")
+	} else {
+		deadline, _ := ctx.Deadline() // Fetch always sets one
+		a, err = c.route.send(ctx, routeCall{sessionID, deadline, first, previous, requestID}, attempt)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return c.readAnswer(a, requestID)
+}
+
+// attempt sends the request once, to the router node ip, or by hostname when ip is
+// empty, and reads the whole answer. A transport error carries how it failed.
+func (c *Client) attempt(ctx context.Context, payload []byte, requestID, sessionID, ip string) (*answer, *Error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/request", bytes.NewReader(payload))
 	if err != nil {
 		return nil, &Error{Kind: KindConfiguration, Message: "invalid base URL: " + err.Error()}
@@ -114,16 +139,108 @@ func (c *Client) send(ctx context.Context, payload []byte, requestID, sessionID 
 		req.Header.Set("X-DD-Session-Id", sessionID)
 	}
 
-	resp, err := c.httpClient.Do(req)
+	a, connected, err := c.exchange(req, ip, c.connectTimeout)
 	if err != nil {
-		return nil, transportError(err, 0, requestID)
+		status := 0
+		if a != nil {
+			status = a.resp.StatusCode
+		}
+		e := transportError(err, status, requestID)
+		switch {
+		case errors.Is(ctx.Err(), context.DeadlineExceeded):
+			e.failure = failureTimeout
+		case ctx.Err() != nil: // cancelled: says nothing about the node
+		case connected:
+			e.failure = failureReset
+		default:
+			e.failure = failureConnect
+		}
+		return nil, e
 	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, transportError(err, resp.StatusCode, requestID)
-	}
+	return a, nil
+}
 
+// errNotConnected is the cause of a send whose connection was not made in time.
+var errNotConnected = errors.New("not connected")
+
+// exchange sends req, to the router node ip or by hostname when ip is empty, and
+// reads the whole answer. It fails when no connection is made, TLS included,
+// within limit. connected reports whether one was made: a failure after that may
+// have reached the service. a is set when an answer began.
+func (c *Client) exchange(req *http.Request, ip string, limit time.Duration) (a *answer, connected bool, err error) {
+	ctx, cancel := context.WithCancelCause(req.Context())
+	defer cancel(nil)
+	var made atomic.Bool
+	timer := time.AfterFunc(limit, func() {
+		if !made.Load() {
+			cancel(fmt.Errorf("%w within %v", errNotConnected, limit))
+		}
+	})
+	defer timer.Stop()
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { made.Store(true) }})
+	hc := c.httpClient
+	if ip != "" {
+		hc = c.nodeClients.get(ip)
+	}
+	resp, err := hc.Do(req.WithContext(ctx))
+	if err == nil {
+		defer resp.Body.Close()
+		a = &answer{resp: resp}
+		if a.body, err = io.ReadAll(resp.Body); err == nil {
+			return a, true, nil
+		}
+	}
+	if cause := context.Cause(ctx); errors.Is(cause, errNotConnected) {
+		err = cause
+	}
+	return a, made.Load(), err
+}
+
+// nodeClients holds one HTTP client per router node, each on a clone of the
+// client's transport whose dialer connects to the node's IP. The request keeps the
+// base URL, so SNI, the certificate check and Host stay the base host's, and a
+// pooled connection to one node is never used for a send meant for another.
+type nodeClients struct {
+	base      *http.Client
+	transport *http.Transport
+
+	mu      sync.Mutex
+	clients map[string]*http.Client
+}
+
+// ponytail: one client per IP ever routed to (64 per /nodes answer at most); drop them on prune if IPs churn a lot
+func (n *nodeClients) get(ip string) *http.Client {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if hc, ok := n.clients[ip]; ok {
+		return hc
+	}
+	t := n.transport.Clone()
+	t.Proxy = nil // routing applies only without a proxy
+	dial := t.DialContext
+	//lint:ignore SA1019 a transport set up with the old Dial keeps using it
+	if legacy := t.Dial; dial == nil && legacy != nil {
+		dial = func(_ context.Context, network, addr string) (net.Conn, error) { return legacy(network, addr) }
+	}
+	if dial == nil {
+		dial = (&net.Dialer{}).DialContext
+	}
+	t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		_, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, err
+		}
+		return dial(ctx, network, net.JoinHostPort(ip, port))
+	}
+	hc := *n.base
+	hc.Transport = t
+	n.clients[ip] = &hc
+	return &hc
+}
+
+// readAnswer turns the service's answer into a Page or an *Error.
+func (c *Client) readAnswer(a *answer, requestID string) (*Page, *Error) {
+	resp, body := a.resp, a.body
 	switch resp.Header.Get("X-DD-Answered-By") {
 	case "target":
 		return newPage(resp, body), nil

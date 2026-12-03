@@ -16,6 +16,7 @@ const (
 	KindConfiguration       Kind = "configuration"
 	KindConnection          Kind = "connection"
 	KindTimeout             Kind = "timeout"
+	KindUnavailable         Kind = "unavailable"
 	KindBadRequest          Kind = "bad_request"
 	KindAuthentication      Kind = "authentication"
 	KindPermissionDenied    Kind = "permission_denied"
@@ -30,12 +31,14 @@ const (
 )
 
 // Sentinels for errors.Is. Each matches the *Error values of its kind;
-// ErrAPI matches every API kind and ErrConnection also matches KindTimeout.
+// ErrAPI matches every API kind and ErrConnection also matches KindTimeout and
+// KindUnavailable.
 var (
 	ErrValidation          = &Error{Kind: KindValidation}
 	ErrConfiguration       = &Error{Kind: KindConfiguration}
 	ErrConnection          = &Error{Kind: KindConnection}
 	ErrTimeout             = &Error{Kind: KindTimeout}
+	ErrUnavailable         = &Error{Kind: KindUnavailable}
 	ErrBadRequest          = &Error{Kind: KindBadRequest}
 	ErrAuthentication      = &Error{Kind: KindAuthentication}
 	ErrPermissionDenied    = &Error{Kind: KindPermissionDenied}
@@ -50,7 +53,7 @@ var (
 )
 
 var sentinels = map[*Error]bool{
-	ErrValidation: true, ErrConfiguration: true, ErrConnection: true, ErrTimeout: true,
+	ErrValidation: true, ErrConfiguration: true, ErrConnection: true, ErrTimeout: true, ErrUnavailable: true,
 	ErrBadRequest: true, ErrAuthentication: true, ErrPermissionDenied: true, ErrInsufficientCredits: true,
 	ErrLimitReached: true, ErrRateLimit: true, ErrTargetUnreached: true, ErrServer: true,
 	ErrAPI: true, ErrAbsent: true, ErrRefused: true,
@@ -76,6 +79,8 @@ type Error struct {
 	cause error
 	// retryNow is set when the service's X-DD-Retry-After-Ms itself said 0.
 	retryNow bool
+	// failure is how a send to a router node failed, for its health.
+	failure string
 }
 
 // Error returns "doublecrawl: <message> (status N, code C, request id R)", leaving out
@@ -101,11 +106,12 @@ func (e *Error) Error() string {
 	return fmt.Sprintf("doublecrawl: %s (%s)", message, strings.Join(details, ", "))
 }
 
-// Unwrap returns the transport error behind a connection or timeout error.
+// Unwrap returns the transport error behind a connection or timeout error, or
+// the last router node's error behind an unavailable one.
 func (e *Error) Unwrap() error { return e.cause }
 
 // Is reports whether target is the sentinel for e's kind (or ErrAPI for an API kind,
-// or ErrConnection for a timeout).
+// or ErrConnection for a timeout or an unavailable error).
 func (e *Error) Is(target error) bool {
 	t, ok := target.(*Error)
 	if !ok || !sentinels[t] {
@@ -117,7 +123,7 @@ func (e *Error) Is(target error) bool {
 	case KindAPI:
 		return e.isAPI()
 	case KindConnection:
-		return e.Kind == KindTimeout
+		return e.Kind == KindTimeout || e.Kind == KindUnavailable
 	}
 	return false
 }
