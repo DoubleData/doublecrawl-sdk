@@ -199,6 +199,11 @@ describe('request', () => {
     await client.fetch('https://example.com/', { headers: { 'X-Zeta': 'z', Cookie: ['a=1', 'b=2'], Accept: 'a' } });
     expect(JSON.parse(sentBody()).headerOrder).toEqual(['X-Zeta', 'Cookie', 'Accept']);
 
+    const many = Array.from({ length: 70 }, (_, i) => [`X-H${i}`, 'v'] as [string, string]);
+    await client.fetch('https://example.com/', { headers: many });
+    expect(JSON.parse(sentBody()).headerOrder).toEqual(many.slice(0, 64).map(([name]) => name));
+    expect(Object.keys(JSON.parse(sentBody()).headers)).toHaveLength(70);
+
     await client.fetch('https://example.com/', { headers: {} });
     expect(JSON.parse(sentBody())).not.toHaveProperty('headerOrder');
     await client.fetch('https://example.com/');

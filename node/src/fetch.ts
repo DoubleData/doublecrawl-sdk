@@ -54,6 +54,8 @@ const COUNTRY = /^[A-Za-z]{2}$/;
 /** The shortest fetch timeout: the service spends up to 85 s per request. */
 export const MIN_TIMEOUT_MS = 90_000;
 const RETRY_DELAY_MS = 1000;
+/** The most names the router takes in `headerOrder`. */
+const MAX_HEADER_ORDER = 64;
 
 /** Validates the call, sends it with retries and reads the answer; backs `DoubleCrawl.fetch`. */
 export async function fetchPage(config: FetchConfig, url: string, options: FetchOptions = {}): Promise<Page> {
@@ -133,8 +135,9 @@ function buildPayload(url: string, options: FetchOptions): { method: string } & 
     url,
     method: (options.method ?? 'GET').toUpperCase(),
     headers: Object.fromEntries(headers),
-    // The order the caller gave its headers in, kept by the service for application headers.
-    ...(headers.size > 0 && { headerOrder: [...headers.keys()] }),
+    // The order the caller gave its headers in, kept by the service for application headers. The router
+    // rejects more than 64 names (maxHeaderOrderEntries); it places unlisted headers after the listed ones.
+    ...(headers.size > 0 && { headerOrder: [...headers.keys()].slice(0, MAX_HEADER_ORDER) }),
     ...(options.body !== undefined && { body: bodyBytes(options.body).toString('base64') }),
     ...(options.country !== undefined && { country: options.country.toLowerCase() }),
     ...(options.redirect === 'manual' && { redirect: 'manual' }),
