@@ -18,8 +18,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Replays contract/retry-advice.json. The SDK retries on its own only a narrow part of "now": for GET, every
- * "now" but a rotated session; for POST, only a refused connection and the untried-room 502. No usable router node
- * is retried as its last node's error, here a refused connection, where the advice says "later".
+ * "now" but a rotated session; for POST, only a refused connection and the untried-room 502.
  *
  * @phpstan-type Input array{
  *     transport?: array{kind: string, status: int},
@@ -32,8 +31,11 @@ final class RetryAdviceTest extends TestCase
 {
     use MocksHttp;
 
+    private const NO_NODE = 'no router node usable';
+
     /** Rows not replayed, by name, with why. */
     private const NOT_REPLAYED = [
+        self::NO_NODE => 'differs from contract: nothing was written, retried at once',
         'the caller aborted' => 'cannot be expressed: fetch is synchronous and has no abort',
         'a refusal on the pin, session continued' => "differs from client: a target's answer is returned as a page, never retried",
         'a relayed 429 on the pin, session continued' => "differs from client: a target's answer is returned as a page, never retried",
@@ -57,7 +59,7 @@ final class RetryAdviceTest extends TestCase
             }
             $now = ($row['advice']['when'] ?? null) === 'now';
             $why = $row['advice']['why'] ?? null;
-            $notReached = in_array($row['input']['transport']['kind'] ?? null, ['connect', 'unavailable'], true);
+            $notReached = ($row['input']['transport']['kind'] ?? null) === 'connect';
             $expected = [
                 'GET' => ($now && $why !== 'session_rotated') || $notReached,
                 'POST' => $notReached || $why === 'untried_room',
@@ -69,6 +71,24 @@ final class RetryAdviceTest extends TestCase
             }
         }
         self::assertSame([], $mismatches);
+    }
+
+    /** The allowlisted row is still advised "later"; the SDK sends it again at once. */
+    public function testNoRouterNodeRowRetried(): void
+    {
+        $advice = self::contract('retry-advice.json');
+        self::assertIsArray($advice);
+        /** @var list<Row> $rows */
+        $rows = $advice['rows'];
+        $found = array_values(array_filter($rows, fn(array $row): bool => $row['name'] === self::NO_NODE));
+        self::assertCount(1, $found);
+        $row = $found[0];
+        // Compared as JSON: an array assertion would narrow the row past retried()'s type.
+        self::assertSame('{"transport":{"kind":"unavailable"}}', json_encode($row['input'], JSON_THROW_ON_ERROR));
+        self::assertSame(['when' => 'later', 'why' => 'unavailable'], $row['advice']);
+        foreach (['GET', 'POST'] as $method) {
+            self::assertTrue($this->retried($row['input'], $method), $method);
+        }
     }
 
     /** @param Input $input */
