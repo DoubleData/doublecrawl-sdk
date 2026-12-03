@@ -740,10 +740,58 @@ final class RouteTest extends TestCase
         self::assertSame('3', $send(), 'the server read each request once');
     }
 
-    /** Whether this PHP lets curl reuse connections (see Transport). */
+    /** The pre-request callback lets one send through, and only on a connection to the node chosen for it. */
+    #[RequiresPhpExtension('curl')]
+    public function testReuseLetsOneSendThroughToItsNode(): void
+    {
+        if (!self::keepsAlive()) {
+            self::assertFalse(defined('CURLOPT_PREREQFUNCTION') && (curl_version() ?: [])['version_number'] >= 0x075000);
+
+            return;
+        }
+        $ok = \constant('CURL_PREREQFUNC_OK');
+        $abort = \constant('CURL_PREREQFUNC_ABORT');
+        $handle = curl_init();
+        $callback = function (?string $ip): \Closure {
+            // 20312 is CURLOPT_PREREQFUNCTION, which PHP 8.1, where the linters run, does not define.
+            $callback = Transport::reuse($ip)[20312];
+            self::assertInstanceOf(\Closure::class, $callback);
+
+            return $callback;
+        };
+
+        $wrong = $callback('10.0.0.1');
+        self::assertSame($abort, $wrong($handle, '10.0.0.2', '10.0.0.9', 443, 50000));
+        self::assertSame($abort, $wrong($handle, '10.0.0.1', '10.0.0.9', 443, 50000), 'nor sent after a wrong node');
+
+        $right = $callback('10.0.0.1');
+        self::assertSame($ok, $right($handle, '10.0.0.1', '10.0.0.9', 443, 50000));
+        self::assertSame($abort, $right($handle, '10.0.0.1', '10.0.0.9', 443, 50000), 'never sent twice');
+
+        self::assertSame($ok, $callback('10.0.0.1')($handle, '::ffff:10.0.0.1', '::1', 443, 50000));
+        self::assertSame($abort, $callback('10.0.0.1')($handle, '::1', '::1', 443, 50000));
+        self::assertSame($ok, $callback(null)($handle, '192.0.2.7', '10.0.0.9', 443, 50000), 'by hostname, any address');
+    }
+
+    /** libcurl before 7.80 has no pre-request callback: every request gets a fresh connection. */
+    #[RequiresPhpExtension('curl')]
+    public function testOldLibcurlUsesFreshConnections(): void
+    {
+        $http = $this->fakeCurl(fn(): Response => self::target());
+        $send = fn(int $version) => (new Transport($http, $version))->send(new Request('POST', 'https://api.test/request'), Transport::now() + 10, 95.0, 5.0, '10.0.0.1');
+
+        $send(0x074F00);
+        $send(0x075000);
+
+        self::assertTrue($this->option(0, 'curl', CURLOPT_FRESH_CONNECT));
+        self::assertTrue($this->option(0, 'curl', CURLOPT_FORBID_REUSE));
+        self::assertSame(defined('CURLOPT_PREREQFUNCTION') ? null : true, $this->option(1, 'curl', CURLOPT_FRESH_CONNECT));
+    }
+
+    /** Whether this PHP and its libcurl let curl reuse connections (see Transport). */
     private static function keepsAlive(): bool
     {
-        return defined('CURLOPT_PREREQFUNCTION');
+        return defined('CURLOPT_PREREQFUNCTION') && (curl_version() ?: [])['version_number'] >= 0x075000;
     }
 
     private function assertRejected(DoubleCrawl $client): void

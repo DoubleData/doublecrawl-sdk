@@ -28,6 +28,8 @@ final class Transport
 {
     private const USER_AGENT = 'doublecrawl-sdk-php/' . DoubleCrawl::VERSION;
     private const CURLE_COULDNT_CONNECT = 7;
+    /** The pre-request callback stopped the send (see reuse()): the connection was made, so it counts as a reset. */
+    private const CURLE_ABORTED_BY_CALLBACK = 42;
     private const CURLE_OPERATION_TIMEDOUT = 28;
     /** curl's errors for a certificate it rejected or could not check: a setup error, never sent again. */
     private const CURLE_CERTIFICATE = [51, 58, 60, 77, 83, 90, 91];
@@ -41,18 +43,17 @@ final class Transport
     private readonly bool $viaCurl;
 
     /**
-     * Whether curl may reuse connections: only where CURLOPT_PREREQFUNCTION exists (PHP 8.4, libcurl 7.80),
-     * which stops curl from sending a request a second time on its own.
+     * Whether curl may reuse connections: only where CURLOPT_PREREQFUNCTION exists (PHP 8.4) and the libcurl
+     * running has it (7.80), as it stops curl from sending a request a second time on its own.
      */
     private readonly bool $keepAlive;
 
-    /** @var array<string, Client> one client, so one set of curl handles and connections, per base and node */
-    private array $nodeClients = [];
-
-    public function __construct(private readonly ClientInterface $http)
+    /** @param ?int $curlVersion libcurl's version number, as curl_version() gives it; tests set it */
+    public function __construct(private readonly ClientInterface $http, ?int $curlVersion = null)
     {
         $this->viaCurl = self::viaCurl($http);
-        $this->keepAlive = extension_loaded('curl') && defined('CURLOPT_PREREQFUNCTION');
+        $this->keepAlive = extension_loaded('curl') && defined('CURLOPT_PREREQFUNCTION')
+            && ($curlVersion ?? (curl_version() ?: [])['version_number'] ?? 0) >= 0x075000;
     }
 
     /**
@@ -84,25 +85,20 @@ final class Transport
         if ($connectLimited) {
             $options['connect_timeout'] = $connectTimeout;
         }
-        $http = $this->http;
         if (extension_loaded('curl')) {
             // libcurl silently re-sends a request whose reused connection closed before any answer. Without the
             // callback that stops it, a fresh connection per request, never pooled, rules that out.
-            $options['curl'] = $this->keepAlive ? self::reuse() : [CURLOPT_FRESH_CONNECT => true, CURLOPT_FORBID_REUSE => true];
+            $options['curl'] = $this->keepAlive ? self::reuse($ip) : [CURLOPT_FRESH_CONNECT => true, CURLOPT_FORBID_REUSE => true];
             if ($ip !== null) {
                 $uri = $request->getUri();
                 $port = self::port($uri);
                 // Only the address changes: SNI, the certificate check and Host stay on the URL's host.
                 $options['curl'][CURLOPT_CONNECT_TO] = [sprintf('%s:%d:%s:%d', $uri->getHost(), $port, $ip, $port)];
-                // curl matches cached connections by host name, not by CONNECT_TO target: each node gets its own.
-                if ($this->keepAlive && $this->viaCurl) {
-                    $http = $this->nodeClient($uri, $ip);
-                }
             }
         }
 
         try {
-            return $http->send($request->withHeader('User-Agent', self::USER_AGENT), $options);
+            return $this->http->send($request->withHeader('User-Agent', self::USER_AGENT), $options);
         } catch (GuzzleException $e) {
             $connectTimedOut = $connectLimited && self::errno($e) === self::CURLE_OPERATION_TIMEDOUT && !self::connected($e);
             if (!$connectTimedOut && (self::now() >= $deadline || self::errno($e) === self::CURLE_OPERATION_TIMEDOUT)) {
@@ -152,7 +148,7 @@ final class Transport
             return null;
         }
 
-        return self::connected($previous) ? 'reset' : 'connect';
+        return self::errno($previous) === self::CURLE_ABORTED_BY_CALLBACK || self::connected($previous) ? 'reset' : 'connect';
     }
 
     /** Whether curl rejected the server's certificate, or could not check it. */
@@ -200,13 +196,16 @@ final class Transport
 
     /**
      * curl options for a request that may reuse a connection: none idle longer than MAX_IDLE, and the request
-     * is never sent twice. curl calls the pre-request callback before each send of the request; a second call
-     * means it is about to send it again on a new connection after a reused one closed without answering, and
-     * the request may have reached the router, so the send stops there (curl error 42) instead.
+     * is never sent twice, nor to another node than $ip. curl calls the pre-request callback before each send of
+     * the request, with the connection's address; a second call means it is about to send it again on a new
+     * connection after a reused one closed without answering, and the request may have reached the router, so
+     * the send stops there (curl error 42) instead. So does a send on a connection to any address but $ip.
+     *
+     * @internal public for its tests
      *
      * @return array<int, mixed>
      */
-    private static function reuse(): array
+    public static function reuse(?string $ip): array
     {
         $sends = 0;
 
@@ -215,10 +214,18 @@ final class Transport
 
         return [
             self::curlConstant('CURLOPT_MAXAGE_CONN') => self::MAX_IDLE,
-            self::curlConstant('CURLOPT_PREREQFUNCTION') => static function () use (&$sends, $ok, $abort): int {
-                return $sends++ === 0 ? $ok : $abort;
+            self::curlConstant('CURLOPT_PREREQFUNCTION') => static function (\CurlHandle $handle, string $destination) use (&$sends, $ip, $ok, $abort): int {
+                return $sends++ === 0 && ($ip === null || self::sameIp($destination, $ip)) ? $ok : $abort;
             },
         ];
+    }
+
+    /** Whether $destination, as curl reports it (IPv4-mapped IPv6 included), is the IPv4 address $ip. */
+    private static function sameIp(string $destination, string $ip): bool
+    {
+        $packed = @inet_pton((string) preg_replace('/^::ffff:(?=\d+\.)/i', '', $destination));
+
+        return $packed !== false && strlen($packed) === 4 && $packed === @inet_pton($ip);
     }
 
     /** The value of a curl constant that PHP 8.1, where the linters run, does not have. */
@@ -228,31 +235,6 @@ final class Transport
         \assert(is_int($value));
 
         return $value;
-    }
-
-    /**
-     * The client for sends to node $ip at $uri's base (scheme, host, port): the caller's client with its own curl
-     * handler, so a connection is reused only for the base and node it was made for.
-     */
-    private function nodeClient(UriInterface $uri, string $ip): Client
-    {
-        $key = sprintf('%s://%s:%d|%s', strtolower($uri->getScheme()), strtolower($uri->getHost()), self::port($uri), $ip);
-        if (!isset($this->nodeClients[$key])) {
-            /** @var Client $http viaCurl holds only for a Client */
-            $http = $this->http;
-            /** @var array<string, mixed> $config */
-            $config = $http->getConfig();
-            $handler = $config['handler'];
-            if ($handler instanceof HandlerStack) {
-                $handler = clone $handler;
-                $handler->setHandler(new CurlHandler());
-            } else {
-                $handler = new CurlHandler();
-            }
-            $this->nodeClients[$key] = new Client(['handler' => $handler] + $config);
-        }
-
-        return $this->nodeClients[$key];
     }
 
     private static function port(UriInterface $uri): int
