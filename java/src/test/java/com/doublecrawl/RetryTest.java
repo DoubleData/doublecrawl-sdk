@@ -120,6 +120,28 @@ class RetryTest {
     }
 
     @Test
+    void testNoRetryUnderRotatedSession() throws IOException {
+        MockResponse[] rotated = {
+            internalError().addHeader("X-DD-Session-State", "rotated"),
+            new MockResponse()
+                    .setResponseCode(502)
+                    .addHeader("X-DD-Answered-By", "double-router")
+                    .addHeader("X-DD-Session-State", "rotated")
+                    .addHeader("X-DD-Retry-After-Ms", "0")
+                    .setBody("{\"code\":\"target_unreached\"}"),
+        };
+        for (MockResponse answer : rotated) {
+            try (MockWebServer one = new MockWebServer();
+                    DoubleCrawl fresh = builder(local(one)).build()) {
+                one.enqueue(answer);
+                one.enqueue(delivered());
+                assertThrows(ApiException.class, () -> fresh.fetch("https://example.com/"));
+                assertEquals(1, one.getRequestCount());
+            }
+        }
+    }
+
+    @Test
     void testRetryTargetUnreachedNow() throws Exception {
         JsonNode now =
                 Fixtures.fetchCase(

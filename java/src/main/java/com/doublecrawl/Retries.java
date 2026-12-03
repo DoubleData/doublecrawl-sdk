@@ -1,12 +1,14 @@
 package com.doublecrawl;
 
 import com.doublecrawl.errors.ApiConnectionException;
+import com.doublecrawl.errors.ApiException;
 import com.doublecrawl.errors.ApiTimeoutException;
 import com.doublecrawl.errors.DoubleCrawlException;
 import com.doublecrawl.errors.ServerException;
 import com.doublecrawl.errors.TargetUnreachedException;
 import java.net.ConnectException;
 import java.util.concurrent.ThreadLocalRandom;
+import okhttp3.Response;
 
 /** Which failed calls are sent again, and the waiting in between. */
 final class Retries {
@@ -24,6 +26,33 @@ final class Retries {
         Now(TargetUnreachedException cause) {
             super(cause.getMessage(), cause);
         }
+    }
+
+    /**
+     * A service error under {@code X-DD-Session-State: rotated}: the session's identity changed, so
+     * the call is not sent again unasked, whatever the error.
+     */
+    static final class Rotated extends DoubleCrawlException {
+        private static final long serialVersionUID = 1L;
+
+        Rotated(ApiException cause) {
+            super(cause.getMessage(), cause);
+        }
+    }
+
+    /**
+     * @return {@code error}, read from the service's {@code answer}, marked as {@link Rotated} or
+     *     {@link Now} for {@link #retryable}
+     */
+    static DoubleCrawlException mark(ApiException error, Response answer) {
+        if ("rotated".equals(answer.header("X-DD-Session-State"))) {
+            return new Rotated(error);
+        }
+        Long advisedMs = Answers.parseLong(answer.header("X-DD-Retry-After-Ms"));
+        if (error instanceof TargetUnreachedException && advisedMs != null && advisedMs == 0) {
+            return new Now((TargetUnreachedException) error);
+        }
+        return error;
     }
 
     /**
@@ -46,6 +75,9 @@ final class Retries {
      */
     static boolean retryable(DoubleCrawlException failure, String method) {
         boolean idempotent = "GET".equals(method) || "HEAD".equals(method);
+        if (failure instanceof Rotated) {
+            return false;
+        }
         if (failure instanceof Now) {
             return true;
         }
@@ -69,7 +101,9 @@ final class Retries {
      * @return the exception the caller sees for {@code failure}
      */
     static DoubleCrawlException unwrap(DoubleCrawlException failure) {
-        return failure instanceof Now ? (DoubleCrawlException) failure.getCause() : failure;
+        return failure instanceof Now || failure instanceof Rotated
+                ? (DoubleCrawlException) failure.getCause()
+                : failure;
     }
 
     /**
