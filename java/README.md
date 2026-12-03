@@ -197,7 +197,7 @@ are fine, and it is sent exactly as you give it. The options on `FetchRequest.bu
 | Method | Default | Purpose |
 | --- | --- | --- |
 | `method(String)` | `GET` | HTTP method for the target, sent upper-cased |
-| `header(String, String)` | none | A header for the target. Call it again with the same name to send another value. The order of the names is sent too |
+| `header(String, String)` | none | A header for the target. Call it again with the same name to send another value. The order of the names is sent too; only the first 64 names are sent as the order (the service's limit), and the service places the rest after them |
 | `body(byte[])`, `body(String)` | none | Body for the target; a `String` is sent as UTF-8 |
 | `country(String)` | none | Two-letter country code to fetch from, such as `"DE"` (see below) |
 | `sessionId(String)` | none | Send calls from one exit address, see [Sessions](#sessions) |
