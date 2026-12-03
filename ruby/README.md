@@ -130,7 +130,7 @@ unchanged. The other arguments are keywords:
 | Argument | Type | Default | Purpose |
 | --- | --- | --- | --- |
 | `method:` | `String` | `"GET"` | HTTP method for the target, sent upper-cased; empty means `GET` |
-| `headers:` | `Hash` | `{}` | Headers for the target, name to a `String` or an `Array` of them; an array sends the header once per item, in order. The order of the names is sent too |
+| `headers:` | `Hash` | `{}` | Headers for the target, name to a `String` or an `Array` of them; an array sends the header once per item, in order. The order of the names is sent too; only the first 64 names are sent as the order (the service's limit), and the service places the rest after them |
 | `body:` | `String` | `nil` | Body for the target; a binary (`ASCII-8BIT`) string is sent as its bytes, any other as UTF-8 |
 | `country:` | `String` | `nil` | Two-letter country code to fetch from, such as `"DE"` (see below) |
 | `session_id:` | `String` | `nil` | Send calls from one exit address, see [Sessions](#sessions) |
