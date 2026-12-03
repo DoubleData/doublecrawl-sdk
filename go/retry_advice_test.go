@@ -39,9 +39,12 @@ type adviceRow struct {
 	} `json:"advice"`
 }
 
+const adviceNoNode = "no router node usable"
+
 // adviceExceptions are the rows of contract/retry-advice.json this SDK does not
 // follow, each with why.
 var adviceExceptions = map[string]string{
+	adviceNoNode: "differs from contract: nothing was written, retried at once",
 	"a refusal on the pin, session continued":                   "differs from client: a target's answer is returned as a page, never retried",
 	"a relayed 429 on the pin, session continued":               "differs from client: a target's answer is returned as a page, never retried",
 	"a confined request error, relayed as a refusal on the pin": "differs from client: a target's answer is returned as a page, never retried",
@@ -92,28 +95,16 @@ func adviceAnswer(row adviceRow) (*http.Response, error) {
 // TestRetryAdvice replays contract/retry-advice.json. The SDK retries only part of
 // what the advice calls "now": a GET is retried exactly when the advice is "now"
 // and not for a rotated session, a POST only on a refused connection or the
-// service's untried-room 502. No usable router node is retried as its last node's
-// error, here a refused connect, for both methods, where the advice says "later".
+// service's untried-room 502.
 func TestRetryAdvice(t *testing.T) {
-	raw, err := os.ReadFile("../contract/retry-advice.json")
-	if errors.Is(err, fs.ErrNotExist) {
-		t.Skip("contract fixtures live in the repository, not in the module")
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	var file struct{ Rows []adviceRow }
-	if err := json.Unmarshal(raw, &file); err != nil {
-		t.Fatal(err)
-	}
 	names := map[string]bool{}
-	for _, row := range file.Rows {
+	for _, row := range adviceRows(t) {
 		names[row.Name] = true
 		if _, ok := adviceExceptions[row.Name]; ok {
 			continue
 		}
 		for _, method := range []string{"GET", "POST"} {
-			refused := row.Input.Transport != nil && (row.Input.Transport.Kind == "connect" || row.Input.Transport.Kind == "unavailable")
+			refused := row.Input.Transport != nil && row.Input.Transport.Kind == "connect"
 			want := row.Advice.When == "now" && row.Advice.Why != "session_rotated" || refused
 			if method == "POST" {
 				want = refused || row.Advice.Why == "untried_room"
@@ -128,6 +119,45 @@ func TestRetryAdvice(t *testing.T) {
 			t.Errorf("exception %q names no row", name)
 		}
 	}
+}
+
+// TestRetryAdviceNoRouterNode: the allowlisted row is still advised "later"; the
+// SDK sends it again at once for both methods.
+func TestRetryAdviceNoRouterNode(t *testing.T) {
+	for _, row := range adviceRows(t) {
+		if row.Name != adviceNoNode {
+			continue
+		}
+		if row.Input.Transport == nil || row.Input.Transport.Kind != "unavailable" || row.Input.Service != nil || row.Input.Target != nil {
+			t.Fatalf("%s: input changed", row.Name)
+		}
+		if row.Advice.When != "later" || row.Advice.Why != "unavailable" {
+			t.Fatalf("%s: advice %s/%s, want later/unavailable", row.Name, row.Advice.When, row.Advice.Why)
+		}
+		for _, method := range []string{"GET", "POST"} {
+			if !adviceRetried(t, row, method) {
+				t.Errorf("%s, %s: not retried", row.Name, method)
+			}
+		}
+		return
+	}
+	t.Fatalf("no row %q", adviceNoNode)
+}
+
+func adviceRows(t *testing.T) []adviceRow {
+	t.Helper()
+	raw, err := os.ReadFile("../contract/retry-advice.json")
+	if errors.Is(err, fs.ErrNotExist) {
+		t.Skip("contract fixtures live in the repository, not in the module")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct{ Rows []adviceRow }
+	if err := json.Unmarshal(raw, &file); err != nil {
+		t.Fatal(err)
+	}
+	return file.Rows
 }
 
 // adviceRetried sends one attempt that meets the row's answer and reports whether
