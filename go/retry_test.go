@@ -122,6 +122,28 @@ func TestNoRetryInternalErrorPost(t *testing.T) {
 	}
 }
 
+func TestNoRetryRotatedSession(t *testing.T) {
+	rotated := internalError()
+	rotated.header = http.Header{"X-Dd-Answered-By": {"double-router"}, "X-Dd-Session-State": {"rotated"}}
+	untried := answer{
+		status: 502,
+		header: http.Header{"X-Dd-Answered-By": {"double-router"}, "X-Dd-Session-State": {"rotated"}, "X-Dd-Retry-After-Ms": {"0"}},
+		body:   []byte(`{"code":"target_unreached"}`),
+	}
+	for name, first := range map[string]answer{"500 internal_error": rotated, "502 with X-DD-Retry-After-Ms 0": untried} {
+		for _, method := range []string{"GET", "POST"} {
+			srv, rec := sequence(t, first, deliveredAnswer())
+			_, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", &doublecrawl.FetchOptions{Method: method, SessionID: "s1"})
+			if !errors.Is(err, doublecrawl.ErrAPI) {
+				t.Errorf("%s, %s: want API error, got %v", name, method, err)
+			}
+			if n := len(rec.ids()); n != 1 {
+				t.Errorf("%s, %s: %d requests, want 1", name, method, n)
+			}
+		}
+	}
+}
+
 func TestRetryTargetUnreachedNow(t *testing.T) {
 	ran := 0
 	for _, c := range loadCases(t) {

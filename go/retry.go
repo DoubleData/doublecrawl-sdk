@@ -23,6 +23,11 @@ func retryID(base string, n int) string {
 
 // retryFetch reports whether a failed Fetch may be asked again now.
 func retryFetch(method string, e *Error) bool {
+	// A rotated session left the identity the call ran under: asking again is the
+	// caller's choice, never an automatic one.
+	if e.rotated {
+		return false
+	}
 	idempotent := method == http.MethodGet || method == http.MethodHead
 	switch e.Kind {
 	case KindConnection:

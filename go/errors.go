@@ -76,6 +76,8 @@ type Error struct {
 	cause error
 	// retryNow is set when the service's X-DD-Retry-After-Ms itself said 0.
 	retryNow bool
+	// rotated is set when the answer's X-DD-Session-State said the session rotated.
+	rotated bool
 }
 
 // Error returns "doublecrawl: <message> (status N, code C, request id R)", leaving out

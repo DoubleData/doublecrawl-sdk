@@ -275,6 +275,7 @@ func (c *Client) serviceError(resp *http.Response, body []byte) *Error {
 		RequestID:  requestID,
 		RetryAfter: retryAfter,
 		retryNow:   retryNow,
+		rotated:    resp.Header.Get("X-DD-Session-State") == "rotated",
 	}
 }
 
