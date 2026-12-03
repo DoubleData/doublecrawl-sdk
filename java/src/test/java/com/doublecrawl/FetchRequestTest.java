@@ -117,4 +117,10 @@ class FetchRequestTest {
             assertEquals("X-H" + i, order.get(i).asText());
         }
     }
+
+    @Test
+    void testEmptyMethodIsGet() throws Exception {
+        JsonNode json = Fixtures.MAPPER.readTree(valid().method("").build().toJson());
+        assertEquals("GET", json.get("method").asText());
+    }
 }

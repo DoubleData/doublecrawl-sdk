@@ -41,7 +41,7 @@ public final class FetchRequest {
 
     private FetchRequest(Builder b) {
         url = b.url;
-        method = b.method.toUpperCase(Locale.ROOT);
+        method = b.method.isEmpty() ? "GET" : b.method.toUpperCase(Locale.ROOT);
         Map<String, List<String>> copy = new LinkedHashMap<>();
         b.headers.forEach((name, values) -> copy.put(name, List.copyOf(values)));
         headers = Collections.unmodifiableMap(copy);
@@ -139,7 +139,7 @@ public final class FetchRequest {
         }
 
         /**
-         * @param method HTTP method for the target; upper-cased when sent
+         * @param method HTTP method for the target; upper-cased when sent, empty for {@code GET}
          * @return this builder
          */
         public Builder method(String method) {
