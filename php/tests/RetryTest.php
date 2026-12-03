@@ -61,6 +61,26 @@ final class RetryTest extends TestCase
         self::assertCount(2, $this->history);
     }
 
+    /** @return iterable<string, array{Response, string}> */
+    public static function rotated(): iterable
+    {
+        yield '500 internal_error' => [self::routerError(500, 'internal_error'), 'GET'];
+        yield '502 target_unreached now' => [self::routerError(502, 'target_unreached')->withHeader('X-DD-Retry-After-Ms', '0'), 'POST'];
+    }
+
+    #[DataProvider('rotated')]
+    public function testNoRetryUnderRotatedSession(Response $answer, string $method): void
+    {
+        $client = $this->client([$answer->withHeader('X-DD-Session-State', 'rotated'), self::target()], maxRetries: 1);
+
+        $this->expectException(ApiException::class);
+        try {
+            $client->fetch('https://example.com/', method: $method, sessionId: 's-1');
+        } finally {
+            self::assertCount(1, $this->history);
+        }
+    }
+
     public function testNoRetryBareRetryAfterZero(): void
     {
         $answer = self::routerError(502, 'target_unreached')->withHeader('Retry-After', '0');

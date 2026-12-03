@@ -179,6 +179,8 @@ final class DoubleCrawl
             }
             $this->pause($failure, $retry, match (true) {
                 $failure instanceof ApiConnectionException => $idempotent && $status >= 500,
+                // The session's identity was replaced: sending again would quietly continue under the new one.
+                $response->getHeaderLine('X-DD-Session-State') === 'rotated' => false,
                 // "Now" is the service's own X-DD-Retry-After-Ms: 0; a bare Retry-After: 0 is not.
                 $failure instanceof TargetUnreachedException => Transport::intHeader($response, 'X-DD-Retry-After-Ms') === 0,
                 default => $idempotent && $status === 500 && $failure->errorCode === 'internal_error',
