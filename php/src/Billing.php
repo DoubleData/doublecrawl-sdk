@@ -127,7 +127,8 @@ final class Billing
     private function get(string $path, array $query = []): array
     {
         if ($this->key === null) {
-            throw new ConfigurationException('No billing key: pass billingKey or set DOUBLECRAWL_BILLING_KEY');
+            throw new ConfigurationException('no billing key: pass billingKey or set DOUBLECRAWL_BILLING_KEY'
+                . ' (create one at https://app.doublecrawl.com/keys)');
         }
         $deadline = Transport::now() + $this->timeout;
         $uri = $this->baseUrl . '/' . $path . ($query === [] ? '' : '?' . http_build_query($query));

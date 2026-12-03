@@ -7,7 +7,7 @@ namespace DoubleCrawl\Nodes;
 use DoubleCrawl\Transport;
 
 /**
- * Orders router nodes for a call (rendezvous hashing per session, else random) and tracks their health. Times
+ * Orders API servers for a call (rendezvous hashing per session, else random) and tracks their health. Times
  * are seconds of the clock it is given.
  *
  * @internal

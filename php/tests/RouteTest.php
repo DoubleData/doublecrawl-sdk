@@ -219,7 +219,7 @@ final class RouteTest extends TestCase
         $e = self::unavailable(fn() => $route->send(null, $this->now + 90.03, true, null, $refuse));
 
         self::assertSame($last, $e->getPrevious());
-        self::assertStringStartsWith('no router node was usable', $e->getMessage());
+        self::assertSame('could not connect to api.test: less than 90 s of the call\'s timeout left; retry later', $e->getMessage());
         self::assertCount(3, $this->sends);
         self::assertSame([], $this->slept);
     }
@@ -527,7 +527,7 @@ final class RouteTest extends TestCase
     {
         $retryable = new \ReflectionMethod(DoubleCrawl::class, 'retryable');
 
-        self::assertSame($retried, $retryable->invoke(null, new ApiUnavailableException('no router node was usable', null, $last), $idempotent));
+        self::assertSame($retried, $retryable->invoke(null, new ApiUnavailableException('could not connect to api.doublecrawl.com: test; retry later', null, $last), $idempotent));
     }
 
     #[RequiresPhpExtension('curl')]

@@ -158,7 +158,7 @@ final class BillingTest extends TestCase
         } catch (AuthenticationException $e) {
             self::assertSame(401, $e->status);
             self::assertSame('invalid_billing_key', $e->errorCode);
-            self::assertSame("Invalid Billing API key: Send Authorization: Bearer dcb_\u{2026} with an active Billing API key.", $e->getMessage());
+            self::assertSame("Invalid Billing API key: Send Authorization: Bearer dcb_\u{2026} with an active Billing API key. (status 401, code invalid_billing_key)", $e->getMessage());
             self::assertNull($e->requestId);
             self::assertStringNotContainsString('dcb_test_key', (string) $e);
         }
@@ -167,7 +167,7 @@ final class BillingTest extends TestCase
             self::fail('expected PermissionDeniedException');
         } catch (PermissionDeniedException $e) {
             self::assertSame('insufficient_scope', $e->errorCode);
-            self::assertSame('Missing scope: The Billing API key lacks the billing:read scope.', $e->getMessage());
+            self::assertSame('Missing scope: The Billing API key lacks the billing:read scope. (status 403, code insufficient_scope)', $e->getMessage());
         }
 
         $limited = $this->billing([self::fixture('problem-429'), self::fixture('problem-429'), self::fixture('balance')])->billing;
@@ -189,7 +189,7 @@ final class BillingTest extends TestCase
             $billing->balance();
             self::fail('expected ServerException');
         } catch (ServerException $e) {
-            self::assertSame('Server error', $e->getMessage());
+            self::assertSame('Server error (status 500, code internal)', $e->getMessage());
             self::assertSame('internal', $e->errorCode);
         }
     }

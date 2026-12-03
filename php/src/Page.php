@@ -10,6 +10,18 @@ use DoubleCrawl\Exception\RefusedException;
 /** The target's answer, relayed by DoubleCrawl. */
 final class Page
 {
+    /** Values of $outcome. New ones may appear: treat any other than delivered and absent as not delivered. */
+    public const OUTCOME_DELIVERED = 'delivered';
+    public const OUTCOME_ABSENT = 'absent';
+    public const OUTCOME_REFUSED = 'refused';
+    public const OUTCOME_REQUEST_ERROR = 'request_error';
+    public const OUTCOME_UNREACHED = 'unreached';
+
+    /** Values of $sessionState. */
+    public const SESSION_NEW = 'new';
+    public const SESSION_CONTINUED = 'continued';
+    public const SESSION_ROTATED = 'rotated';
+
     /**
      * @param int $status the target's HTTP status
      * @param array<string, list<string>> $headers the target's headers, lower-cased names, every value kept
@@ -70,8 +82,8 @@ final class Page
     public function raiseForOutcome(): self
     {
         return match ($this->outcome) {
-            'delivered' => $this,
-            'absent' => throw new AbsentException($this),
+            self::OUTCOME_DELIVERED => $this,
+            self::OUTCOME_ABSENT => throw new AbsentException($this),
             default => throw new RefusedException($this),
         };
     }

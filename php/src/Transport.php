@@ -34,8 +34,8 @@ final class Transport
     /** curl's errors for a certificate it rejected or could not check: a setup error, never sent again. */
     private const CURLE_CERTIFICATE = [51, 58, 60, 77, 83, 90, 91];
     /**
-     * Seconds a connection may idle and still be reused (curl's CURLOPT_MAXAGE_CONN), well under the router's
-     * 2-minute idle timeout, so a reused connection is rarely one the router is closing. Node's SDK uses 4 s too.
+     * Seconds a connection may idle and still be reused (curl's CURLOPT_MAXAGE_CONN), well under the server's
+     * idle timeout, so a reused connection is rarely one the server is closing. The other SDKs use 4 s too.
      */
     private const MAX_IDLE = 4;
 
@@ -63,7 +63,7 @@ final class Transport
      * @param float $timeout the whole call's timeout, for the error message
      * @param ?float $connectTimeout seconds for the connect, the TLS handshake included; one that is not done by
      *     then is an ApiConnectionException, unless the deadline came first
-     * @param ?string $ip the router node to connect to, keeping the URL's host for TLS and the Host header
+     * @param ?string $ip the API server to connect to, keeping the URL's host for TLS and the Host header
      *
      * @throws ApiTimeoutException when the deadline passes first
      * @throws ApiConnectionException when nothing answered
@@ -109,7 +109,7 @@ final class Transport
     }
 
     /**
-     * Whether a request to $uri can be sent to a router node: the client sends through curl, and neither its
+     * Whether a request to $uri can be sent to an API server: the client sends through curl, and neither its
      * `proxy` option nor a proxy variable in the environment applies to the URI's scheme.
      */
     public function routable(UriInterface $uri): bool
@@ -198,7 +198,7 @@ final class Transport
      * curl options for a request that may reuse a connection: none idle longer than MAX_IDLE, and the request
      * is never sent twice, nor to another node than $ip. curl calls the pre-request callback before each send of
      * the request, with the connection's address; a second call means it is about to send it again on a new
-     * connection after a reused one closed without answering, and the request may have reached the router, so
+     * connection after a reused one closed without answering, and the request may have reached the service, so
      * the send stops there (curl error 42) instead. So does a send on a connection to any address but $ip.
      *
      * @internal public for its tests

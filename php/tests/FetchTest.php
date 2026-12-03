@@ -309,7 +309,7 @@ final class FetchTest extends TestCase
             $client->fetch('https://example.com/');
             self::fail('expected AuthenticationException');
         } catch (AuthenticationException $e) {
-            self::assertSame('missing or unknown bearer token', $e->getMessage());
+            self::assertSame('missing or unknown bearer token (status 401, code unauthorized, request id req-9)', $e->getMessage());
             self::assertSame('req-9', $e->requestId);
             self::assertStringNotContainsString($key, $e->getMessage());
             self::assertStringNotContainsString($key, (string) $e);

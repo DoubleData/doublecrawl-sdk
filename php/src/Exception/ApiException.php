@@ -8,6 +8,9 @@ namespace DoubleCrawl\Exception;
 class ApiException extends DoubleCrawlException
 {
     /**
+     * The message ends with the status, code and request id, e.g. `no credits left (status 402, code
+     * credits_exhausted, request id 3f1c)`.
+     *
      * @param int $status HTTP status of the answer
      * @param string $errorCode machine-readable code, e.g. `credits_exhausted`; `unknown` when the body had none
      * @param ?string $requestId id of the request, for support
@@ -20,7 +23,11 @@ class ApiException extends DoubleCrawlException
         public readonly ?string $requestId = null,
         public readonly ?int $retryAfterMs = null,
     ) {
-        parent::__construct($message);
+        $details = "status {$status}, code {$errorCode}";
+        if ($requestId !== null && $requestId !== '') {
+            $details .= ", request id {$requestId}";
+        }
+        parent::__construct("{$message} ({$details})");
     }
 
     /**

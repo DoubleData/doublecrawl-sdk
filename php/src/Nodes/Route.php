@@ -9,7 +9,7 @@ use DoubleCrawl\Exception\ApiUnavailableException;
 use DoubleCrawl\Transport;
 
 /**
- * Sends a fetch over the router nodes: picks a node per send, fails over when a node was never reached, and
+ * Sends a fetch over the API servers: picks a node per send, fails over when a node was never reached, and
  * queues the call while none is usable. PHP runs one call at a time, so the node set is refreshed inline before
  * a send, asking one node with a short limit, and only when the call can spare that time.
  *
@@ -101,7 +101,7 @@ final class Route
         while (true) {
             foreach ($order as $ip) {
                 if (!$exempt && $deadline - ($this->now)() < self::FLOOR) {
-                    throw self::unavailable(self::BELOW_FLOOR, $last);
+                    throw $this->unavailable(self::BELOW_FLOOR, $last);
                 }
                 $exempt = false;
                 try {
@@ -160,10 +160,10 @@ final class Route
         $now = ($this->now)();
         $ends = min($now + self::QUEUE_WAIT, $deadline - self::FLOOR - self::FLOOR_MARGIN);
         if ($ends <= $now) {
-            throw self::unavailable(self::BELOW_FLOOR, $last);
+            throw $this->unavailable(self::BELOW_FLOOR, $last);
         }
         if ($this->waiting >= self::QUEUE_MAX) {
-            throw self::unavailable(self::QUEUE_MAX . ' calls already wait for one', $last);
+            throw $this->unavailable(self::QUEUE_MAX . ' calls already wait for one', $last);
         }
         $this->waiting++;
         try {
@@ -190,7 +190,7 @@ final class Route
                 return $probe;
             }
         }
-        throw self::unavailable('none came back while the call waited', $last);
+        throw $this->unavailable('none came back while the call waited', $last);
     }
 
     /**
@@ -257,8 +257,8 @@ final class Route
         }
     }
 
-    private static function unavailable(string $why, ?\Throwable $last): ApiUnavailableException
+    private function unavailable(string $why, ?\Throwable $last): ApiUnavailableException
     {
-        return new ApiUnavailableException('no router node was usable: ' . $why, null, $last);
+        return new ApiUnavailableException('could not connect to ' . $this->host . ': ' . $why . '; retry later', null, $last);
     }
 }

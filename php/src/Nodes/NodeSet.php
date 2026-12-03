@@ -7,7 +7,7 @@ namespace DoubleCrawl\Nodes;
 use Psr\Http\Message\ResponseInterface;
 
 /**
- * The current router nodes: new IPs join at once, a known IP leaves after 3 answers without it, and an answer
+ * The current API servers: new IPs join at once, a known IP leaves after 3 answers without it, and an answer
  * never empties the set.
  *
  * @internal
@@ -19,7 +19,7 @@ final class NodeSet
     public const ABSENCES_BEFORE_DROP = 3;
     /** Most entries of a /nodes answer that are kept. */
     public const MAX_NODES = 64;
-    /** What readAnswer() gives for the router's own 404: it does not serve /nodes. */
+    /** What readAnswer() gives for the service's own 404: it does not serve /nodes. */
     public const NOT_SERVED = 'not served';
 
     private const OCTET = '(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])';
@@ -57,7 +57,7 @@ final class NodeSet
      * Reads a /nodes answer, untrusted input: `{"nodes":[{"ip":"…"}, …]}` with IPv4 entries only, duplicates
      * folded, at most 64.
      *
-     * @return list<string>|self::NOT_SERVED|null the nodes; NOT_SERVED for the router's own 404; null for anything else
+     * @return list<string>|self::NOT_SERVED|null the nodes; NOT_SERVED for the service's own 404; null for anything else
      */
     public static function readAnswer(ResponseInterface $response): array|string|null
     {
@@ -126,7 +126,7 @@ final class NodeSet
         if ($this->lastRefresh === null) {
             return -INF;
         }
-        // A router without /nodes gains nothing from being asked faster.
+        // A service without /nodes gains nothing from being asked faster.
         $fast = ($urgent && !$this->notServed) || $this->ips === [];
 
         return $this->lastRefresh + ($fast ? self::URGENT_REFRESH : self::STEADY_REFRESH);

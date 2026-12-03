@@ -38,7 +38,7 @@ final class DoubleCrawl
     private const MAX_DECODED_BYTES = 16 << 20;
     private const ID_PATTERN = '/^[A-Za-z0-9._-]{1,128}$/';
     private const HEADER_NAME_PATTERN = '/^[!#$%&\'*+.^_`|~0-9A-Za-z-]+$/';
-    /** The router rejects a longer headerOrder (its maxHeaderOrderEntries); it places unlisted headers after listed ones. */
+    /** The service accepts at most 64 names in headerOrder; it places unlisted headers after listed ones. */
     private const MAX_HEADER_ORDER = 64;
 
     /** Read-only access to credits, usage, invoices, keys and agents, with the billing key. */
@@ -47,7 +47,7 @@ final class DoubleCrawl
     private readonly ?string $apiKey;
     private readonly string $baseUrl;
     private readonly Transport $transport;
-    /** Sends fetches over the router nodes; null when they go by hostname. */
+    /** Sends fetches over the API servers; null when they go by hostname. */
     private readonly ?Route $route;
 
     /**
@@ -64,10 +64,10 @@ final class DoubleCrawl
      *     sets its own `curl` option array, which replaces one set on this client (CURLOPT_RESOLVE, proxy or
      *     certificate settings there are dropped); use Guzzle's `proxy`, `verify` and `cert` options instead.
      *     A client with a `curl` array, a proxy, or a handler other than Guzzle's curl handlers sends fetches by
-     *     hostname, not to the router nodes. Without ext-curl, Guzzle's stream handler applies the timeout per
+     *     hostname, not to the API servers. Without ext-curl, Guzzle's stream handler applies the timeout per
      *     read, so a server that trickles bytes can keep a call past its timeout.
-     * @param ?array<string> $nodes IPv4 addresses of the router nodes `fetch` uses instead of finding them; `[]`
-     *     sends by hostname. See the README's "Router nodes"
+     * @param ?array<string> $nodes IPv4 addresses of the API servers `fetch` uses instead of finding them; `[]`
+     *     sends by hostname. See the README's "Connections"
      *
      * @throws ConfigurationException when an option is out of range, a base URL is not an absolute http or https URL
      *     without a query or fragment, a key contains a control character, or nodes holds anything but IPv4 addresses
@@ -144,7 +144,8 @@ final class DoubleCrawl
         ?float $timeout = null,
     ): Page {
         if ($this->apiKey === null) {
-            throw new ConfigurationException('No API key: pass apiKey or set DOUBLECRAWL_API_KEY');
+            throw new ConfigurationException('no API key: pass apiKey or set DOUBLECRAWL_API_KEY'
+                . ' (create one at https://app.doublecrawl.com/keys)');
         }
         $timeout ??= $this->timeout;
         $method = $method === '' ? 'GET' : strtoupper($method);
@@ -221,7 +222,7 @@ final class DoubleCrawl
 
     /**
      * Whether a connection error may be sent again: a refused connection for any method, any other for GET and
-     * HEAD, never a rejected certificate. No usable router node counts as its last node's error, and as a refused
+     * HEAD, never a rejected certificate. No usable API server counts as its last node's error, and as a refused
      * connection when no node was tried.
      */
     private static function retryable(ApiConnectionException $e, bool $idempotent): bool
@@ -236,7 +237,7 @@ final class DoubleCrawl
     }
 
     /**
-     * Routing over the router nodes: for an https base URL with a hostname (not an IP address or localhost), or
+     * Routing over the API servers: for an https base URL with a hostname (not an IP address or localhost), or
      * for the nodes given; never for `nodes: []`.
      *
      * @param ?list<string> $nodes
@@ -255,7 +256,7 @@ final class DoubleCrawl
     }
 
     /**
-     * Asks the router node at $ip for the current nodes, within the 2 s a refresh may take.
+     * Asks the API server at $ip for the current nodes, within the 2 s a refresh may take.
      *
      * @return list<string>|string|null see NodeSet::readAnswer()
      *
