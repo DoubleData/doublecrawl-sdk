@@ -147,7 +147,8 @@ def settle(
         if isinstance(err, TargetUnreachedError):
             # Only the service's own "0" means another route has room now; Retry-After: 0 does not.
             return err, parse_int(headers.get("X-DD-Retry-After-Ms")) == 0
-        return err, safe and status == 500 and err.code == "internal_error"
+        # Any 500 of the service is an internal error, whatever its code.
+        return err, safe and status == 500
     except APIConnectionError as err:
         return err, safe and status >= 500
     except DoubleCrawlError as err:

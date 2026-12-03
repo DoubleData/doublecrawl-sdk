@@ -44,6 +44,13 @@ def test_retry_internal_error_get_once(fetch: Fetch, clock: Clock) -> None:
     assert 0.8 <= clock.sleeps[0] <= 1.2
 
 
+@pytest.mark.parametrize("code", ["unknown", "something_new"])
+def test_retry_any_service_500_get(code: str, fetch: Fetch, clock: Clock) -> None:
+    recorder = Recorder(router(500, code), target(b"ok"))
+    assert fetch(recorder).text() == "ok"
+    assert len(recorder.requests) == 2
+
+
 def test_retry_id_cut_to_128(fetch: Fetch, clock: Clock) -> None:
     recorder = Recorder(router(500, "internal_error"), target(b"ok"))
     fetch(recorder, request_id="a" * 128)
