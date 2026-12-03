@@ -530,6 +530,22 @@ class RouteTest < Minitest::Test
     assert_equal [1, 1, 2], server[:connections]
   end
 
+  def test_a_session_no_longer_started_is_never_handed_out
+    listener = TCPServer.new("127.0.0.1", 0)
+    pool = DoubleCrawl::Wire::Pool.new
+    key = ["127.0.0.1", "http", "api.test", listener.addr[1]]
+    live, closed = Array.new(2) { Net::HTTP.start("127.0.0.1", listener.addr[1]) }
+    pool.checkin(key, live)
+    pool.checkin(key, closed)
+    closed.finish
+
+    assert_same live, pool.checkout(key)
+    assert_nil pool.checkout(key)
+  ensure
+    [live, closed].each { |http| http.finish if http&.started? }
+    listener&.close
+  end
+
   def test_threads_never_share_a_session
     server = server_on(TCPServer.new("127.0.0.1", 0))
     routed = client(base_url: "http://api.test:#{server[:port]}", nodes: ["127.0.0.1"])

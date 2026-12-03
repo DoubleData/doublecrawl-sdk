@@ -43,8 +43,9 @@ module DoubleCrawl
         # Socket timeouts restart on every read, so a slowly dripping answer would outlive them;
         # Timeout.timeout bounds the whole exchange.
         response = Timeout.timeout(left) { http.request(request) }
-        POOL.checkin(key, http)
-        http = nil
+        # Cleared first, so an interrupt during the check-in cannot close a session the pool holds.
+        pooled, http = http, nil
+        POOL.checkin(key, pooled)
         response
       rescue Timeout::Error
         fail_with(APITimeoutError, TIMED_OUT, :timeout)
@@ -99,7 +100,8 @@ module DoubleCrawl
         @pid = Process.pid
       end
 
-      # Takes an idle session for +key+ out of the pool, and closes the expired sessions of every key.
+      # Takes an idle, started session for +key+ out of the pool, and closes the expired sessions of every key.
+      # A session that is no longer started is dropped, never handed out: Net::HTTP would reconnect it itself.
       # @return [Net::HTTP, nil] nil when none is idle
       def checkout(key)
         expired = []
@@ -107,8 +109,12 @@ module DoubleCrawl
           forget_after_fork
           cutoff = now - IDLE_TIMEOUT
           @idle.each_value { |idle| expired.concat(idle.shift(idle.count { |_, at| at <= cutoff })) }
+          session = nil
+          while (entry = @idle[key]&.pop)
+            break session = entry.first if entry.first.started?
+          end
           @idle.delete_if { |_, idle| idle.empty? }
-          @idle[key]&.pop&.first
+          session
         end
         expired.each { |session, _| close(session) }
         http
