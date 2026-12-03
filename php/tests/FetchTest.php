@@ -152,7 +152,9 @@ final class FetchTest extends TestCase
         $client->fetch('https://example.com/', method: '');
 
         self::assertCount(2, $this->history, 'retried as a GET');
-        self::assertSame('GET', json_decode((string) $this->request(0)->getBody(), true)['method'] ?? null);
+        $payload = json_decode((string) $this->request(0)->getBody(), true);
+        self::assertIsArray($payload);
+        self::assertSame('GET', $payload['method']);
     }
 
     public function testRedirectFollowIsOmitted(): void
