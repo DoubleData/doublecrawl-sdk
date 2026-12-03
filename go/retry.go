@@ -36,7 +36,8 @@ func retryFetch(method string, e *Error) bool {
 		}
 		return idempotent && (noAnswer(e.cause) || e.cause == nil && e.Status >= 500)
 	case KindServer:
-		return idempotent && e.Status == http.StatusInternalServerError && e.Code == "internal_error"
+		// Any 500 of the service itself, whatever its code, as internal_error.
+		return idempotent && e.Status == http.StatusInternalServerError
 	case KindTargetUnreached:
 		return e.retryNow
 	}

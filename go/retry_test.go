@@ -111,6 +111,20 @@ func TestRetryInternalErrorGetOnce(t *testing.T) {
 	}
 }
 
+func TestRetryAnyService500Get(t *testing.T) {
+	for _, body := range []string{`{"code":"unknown"}`, `{"code":"something_new"}`, `not json`} {
+		first := internalError()
+		first.body = []byte(body)
+		srv, rec := sequence(t, first, deliveredAnswer())
+		if _, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", nil); err != nil {
+			t.Errorf("%s: %v", body, err)
+		}
+		if n := len(rec.ids()); n != 2 {
+			t.Errorf("%s: %d requests, want 2", body, n)
+		}
+	}
+}
+
 func TestNoRetryInternalErrorPost(t *testing.T) {
 	srv, rec := sequence(t, internalError(), deliveredAnswer())
 	_, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", &doublecrawl.FetchOptions{Method: "POST"})
