@@ -166,3 +166,25 @@ def test_deadline_spans_retries(fetch: Fetch, clock: Clock) -> None:
     first, second = (r.extensions["timeout"] for r in recorder.requests)
     assert first == dict.fromkeys(("connect", "read", "write", "pool"), 95)
     assert second["read"] == pytest.approx(95 - 2 - clock.sleeps[0])
+
+
+@pytest.mark.parametrize(
+    ("method", "status", "headers", "code"),
+    [
+        ("GET", 500, [], "internal_error"),
+        ("POST", 502, [("X-DD-Retry-After-Ms", "0")], "target_unreached"),
+    ],
+    ids=["internal_error", "untried room"],
+)
+def test_no_retry_under_rotated_session(
+    method: str, status: int, headers: list[tuple[str, str]], code: str, fetch: Fetch, clock: Clock
+) -> None:
+    response = answer(
+        status,
+        [("X-DD-Answered-By", "double-router"), ("X-DD-Session-State", "rotated"), *headers],
+        f'{{"code": "{code}"}}'.encode(),
+    )
+    recorder = Recorder(response, target(b"ok"))
+    with pytest.raises(APIError):
+        fetch(recorder, method=method, session_id="s1")
+    assert len(recorder.requests) == 1

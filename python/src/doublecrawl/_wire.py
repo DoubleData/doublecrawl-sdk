@@ -22,7 +22,6 @@ from ._errors import (
     APITimeoutError,
     ConfigurationError,
     DoubleCrawlError,
-    ServerError,
     TargetUnreachedError,
     ValidationError,
     api_error,
@@ -141,10 +140,13 @@ def settle(
     status, headers, body = answer
     try:
         return parse_answer(status, headers, body), False
-    except TargetUnreachedError as err:
-        # Only the service's own "0" means another route has room now; Retry-After: 0 does not.
-        return err, parse_int(headers.get("X-DD-Retry-After-Ms")) == 0
-    except ServerError as err:
+    except APIError as err:
+        if headers.get("X-DD-Session-State") == "rotated":
+            # The session's identity was replaced: sending again would act under a new one.
+            return err, False
+        if isinstance(err, TargetUnreachedError):
+            # Only the service's own "0" means another route has room now; Retry-After: 0 does not.
+            return err, parse_int(headers.get("X-DD-Retry-After-Ms")) == 0
         return err, safe and status == 500 and err.code == "internal_error"
     except APIConnectionError as err:
         return err, safe and status >= 500
