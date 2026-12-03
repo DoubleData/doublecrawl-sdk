@@ -304,6 +304,26 @@ final class RouteTest extends TestCase
         self::assertCount(1, $this->sends, 'a later send under the floor sends nothing');
     }
 
+    public function testASendAfterAWaitIsNotExemptFromTheFloor(): void
+    {
+        $slowAnswer = function (string $ip): array {
+            $this->now += 9.97;
+
+            return ['10.0.0.1'];
+        };
+        $route = $this->route(null, $slowAnswer, ['10.0.0.1']);
+        $this->send($route);
+        self::unavailable(fn() => $this->send($route, null, ['10.0.0.1' => self::refused()], 90.0));
+        self::assertSame(['10.0.0.1', '10.0.0.1'], $this->sends);
+
+        // Every node is ejected at the start: the wait's refresh answers late, with under 90 s left.
+        $e = self::unavailable(fn() => $this->send($route, null, [], 100.0));
+
+        self::assertSame(['10.0.0.1'], $this->asked);
+        self::assertStringContainsString('less than', $e->getMessage());
+        self::assertSame(['10.0.0.1', '10.0.0.1'], $this->sends, 'nothing sent below the floor after the wait');
+    }
+
     public function testS18ARetryIsANewSend(): void
     {
         $route = $this->route();

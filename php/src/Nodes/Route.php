@@ -125,6 +125,8 @@ final class Route
 
                 return $out;
             }
+            // A send after a wait is never the call's first: the floor applies.
+            $exempt = false;
             $order = $this->wait($sessionId, $deadline, $last);
         }
     }
@@ -194,7 +196,8 @@ final class Route
     /**
      * Refreshes the node set when due: the first call reads DNS; later ones ask one node for /nodes (a usable one
      * first), falling back to DNS when it gives no list and the floor and 2 s are still left. Skipped while less
-     * than the floor and the ask's 2 s are left of the call, until a later call. Discovery never fails a call: errors leave the set as it was.
+     * than the floor and the ask's 2 s are left of the call, until a later call. Discovery never fails a call:
+     * errors leave the set as it was.
      */
     private function refresh(float $deadline): void
     {

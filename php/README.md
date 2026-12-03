@@ -265,9 +265,9 @@ after the wait, and only on:
   service, or a `500 internal_error`, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
 
-A certificate that fails the check is never retried. With the default 95-second timeout, a retry fits only when
-the first attempt failed within about 4 seconds; a later failure is returned as an error. A `GET` or `HEAD` whose answer was lost may still have reached the
-target.
+A certificate that fails the check is never retried. With the default 95-second timeout, a retry fits only
+when the first attempt failed within about 4 seconds; a later failure is returned as an error. A `GET` or
+`HEAD` whose answer was lost may still have reached the target.
 
 A retry carries the request id with `.r1`, `.r2`… appended. Everything else is returned or thrown as is, with
 `retryAfterMs` set when the service advises a wait, so you decide when to ask again.
@@ -287,11 +287,10 @@ Pass `maxRetries: 0` to turn retries off.
 - **`billingTimeout`** (default 30 seconds) is for `$client->billing` calls. It is set on the client only and can
   be any positive number of seconds. `timeout` never changes it.
 
-A call that runs out of time throws `ApiTimeoutException`. Within that time, a `fetch` connect, its TLS handshake
-included, has at most 5 seconds; one that is not done by then throws `ApiConnectionException`. With `ext-curl`
-the deadline is exact. Without it,
-Guzzle's stream handler applies the time left to each read, so a server that trickles bytes can keep a call past
-its timeout.
+A call that runs out of time throws `ApiTimeoutException`. Within that time, a `fetch` connect, its TLS
+handshake included, has at most 5 seconds; one that is not done by then throws `ApiConnectionException`. With
+`ext-curl` the deadline is exact. Without it, Guzzle's stream handler applies the time left to each read, so a
+server that trickles bytes can keep a call past its timeout.
 
 ```php
 use DoubleCrawl\DoubleCrawl;
@@ -335,13 +334,13 @@ them by address itself, instead of leaving the choice to the system's resolver:
 - **Sessions.** Calls with the same `sessionId` go to the same node while it is usable; calls without one are
   spread at random. A session also works on another node, so a move is not an error; the same node only lets the
   service reuse what it holds for the session.
-- **Failures.** A node whose connection is refused, not made within 5 seconds, or fails the TLS handshake is
-  left out for 5 seconds, then 10, 20 and 60 while it keeps failing, and the call moves on to the next node with
-  the same request id: the first node never saw it. A connection that drops after the request was sent, or a
-  call that runs out of time, is not moved to another node, because the node may have acted on it; it goes
-  through the [retry rules](#retries). A move needs at least 90 seconds of the call's timeout left: after a
-  connect that took the full 5 seconds, the default 95-second timeout leaves less, and the call throws
-  `ApiUnavailableException`; a `timeout` of 100 leaves room to move on.
+- **Failures.** A node whose connection is refused, not made within 5 seconds (TLS handshake included), or
+  fails the TLS handshake is left out for 5 seconds, then 10, 20 and 60 while it keeps failing, and the call
+  moves on to the next node with the same request id: the first node never saw it. A connection that drops
+  after the request was sent, or a call that runs out of time, is not moved to another node, because the node
+  may have acted on it; it goes through the [retry rules](#retries). A move needs at least 90 seconds of the
+  call's timeout left: after a connect that took the full 5 seconds, the default 95-second timeout leaves
+  less, and the call throws `ApiUnavailableException`; a `timeout` of 100 leaves room to move on.
 - **No usable node.** The call waits for one, at most 10 seconds and never so long that less than 90 seconds of
   its timeout would be left (with the default 95-second timeout, about 5 seconds), then throws
   `ApiUnavailableException`, whose `getPrevious()` is the last node's error.
