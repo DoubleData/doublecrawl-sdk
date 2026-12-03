@@ -184,7 +184,7 @@ class ClientTest < Minitest::Test
     client.fetch("https://example.com/a", method: "post", headers: {"Accept" => "text/html"}, body: "hi",
       country: "DE", redirect: "manual", session_id: "s-1", request_id: "rid-1")
     assert_equal '{"url":"https://example.com/a","method":"POST","headers":{"Accept":["text/html"]},' \
-      '"body":"aGk=","country":"de","redirect":"manual"}', @sent.body
+      '"headerOrder":["Accept"],"body":"aGk=","country":"de","redirect":"manual"}', @sent.body
     assert_equal "rid-1", @sent.headers["X-Dd-Request-Id"]
     assert_equal "s-1", @sent.headers["X-Dd-Session-Id"]
     assert_equal "application/json", @sent.headers["Content-Type"]
@@ -193,6 +193,19 @@ class ClientTest < Minitest::Test
     assert_equal '{"url":"https://example.com/b","method":"GET","headers":{}}', @sent.body
     assert_match(/\A\h{32}\z/, @sent.headers["X-Dd-Request-Id"])
     refute @sent.headers.key?("X-Dd-Session-Id")
+  end
+
+  def test_header_order_sent_as_given
+    stub_router
+    client.fetch("https://example.com/", headers: {"X-Zeta" => "z", "Cookie" => ["a=1", "b=2"], :Accept => "a"})
+    assert_equal ["X-Zeta", "Cookie", "Accept"], sent_json["headerOrder"]
+    assert_equal ["a=1", "b=2"], sent_json["headers"]["Cookie"]
+  end
+
+  def test_no_header_order_without_headers
+    stub_router
+    client.fetch("https://example.com/")
+    refute sent_json.key?("headerOrder")
   end
 
   def test_body_bytes_sent_as_base64

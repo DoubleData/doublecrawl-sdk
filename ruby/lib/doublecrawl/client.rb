@@ -64,7 +64,7 @@ module DoubleCrawl
     #   control characters not)
     # @param method [String] HTTP method, sent upper-cased
     # @param headers [Hash{String => String, Array<String>}, nil] headers for the target; an array sends each
-    #   value in order
+    #   value in order, and the order of the names is sent too
     # @param body [String, nil] request body; a non-binary string is sent as UTF-8
     # @param country [String, nil] two-letter country code; sent, takes effect when the service honours it
     # @param session_id [String, nil] runs the request in this session
