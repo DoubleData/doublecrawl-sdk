@@ -20,9 +20,11 @@ module DoubleCrawl
     FAILURES = [SystemCallError, IOError, SocketError, OpenSSL::SSL::SSLError, Net::ProtocolError,
       Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError].freeze
 
-    # Sends +request+ to +uri+ and reads the whole answer within +remaining+ seconds. The error raised carries a
-    # +failure+: +:connect+ when no connection was made (TLS handshake included), +:reset+ when it failed
-    # after the request may have been written, +:timeout+ when the time ran out.
+    # Sends +request+ to +uri+ and reads the whole answer within +remaining+ seconds, on a pooled session to the
+    # same node and base when one is idle (see {Pool}). The error raised carries a +failure+: +:connect+ when no
+    # connection was made (TLS handshake included), +:reset+ when it failed after the request may have been
+    # written, +:timeout+ when the time ran out. A request is never sent twice: a reused session that fails is
+    # a +:reset+ like any other.
     # @param ip [String, nil] connect to this IP, with no proxy; TLS and +Host+ stay the URI's host
     # @param connect_timeout [Numeric, nil] seconds the TCP connect may take, and the TLS handshake after it
     # @return [Net::HTTPResponse]
@@ -32,27 +34,42 @@ module DoubleCrawl
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       fail_with(APITimeoutError, TIMED_OUT, :timeout) unless remaining.positive?
 
-      http = ip ? Net::HTTP.new(uri.hostname, uri.port, nil) : Net::HTTP.new(uri.hostname, uri.port)
-      http.ipaddr = ip if ip
-      http.use_ssl = uri.is_a?(URI::HTTPS)
-      http.max_retries = 0 # the caller decides about retries
-      http.read_timeout = http.write_timeout = remaining
-      connect(http, [connect_timeout || remaining, remaining].min, remaining, ip)
+      key = [ip, uri.scheme, uri.hostname, uri.port]
+      http = POOL.checkout(key) || start(uri, ip, [connect_timeout || remaining, remaining].min, remaining)
       left = remaining - (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started)
       fail_with(APITimeoutError, TIMED_OUT, :timeout) unless left.positive?
       begin
         http.read_timeout = http.write_timeout = left
         # Socket timeouts restart on every read, so a slowly dripping answer would outlive them;
         # Timeout.timeout bounds the whole exchange.
-        Timeout.timeout(left) { http.request(request) }
+        response = Timeout.timeout(left) { http.request(request) }
+        # Cleared first, so an interrupt during the check-in cannot close a session the pool holds.
+        pooled, http = http, nil
+        POOL.checkin(key, pooled)
+        response
       rescue Timeout::Error
         fail_with(APITimeoutError, TIMED_OUT, :timeout)
       rescue *FAILURES => e
         fail_with(APIConnectionError, "could not reach #{where(ip)}: #{e.message}", :reset)
       end
     ensure
-      # The timeout can interrupt Net::HTTP's own cleanup and leave the socket open.
+      # A session that failed or was interrupted is never reused; the timeout can interrupt Net::HTTP's own
+      # cleanup and leave the socket open.
       http.finish if http&.started?
+    end
+
+    # @return [Net::HTTP] a started session to +uri+'s host, or to +ip+ when given
+    def start(uri, ip, limit, remaining)
+      http = ip ? Net::HTTP.new(uri.hostname, uri.port, nil) : Net::HTTP.new(uri.hostname, uri.port)
+      http.ipaddr = ip if ip
+      http.use_ssl = uri.is_a?(URI::HTTPS)
+      # Net::HTTP re-sends only GET, HEAD and other idempotent requests on its own; the caller decides about all.
+      http.max_retries = 0
+      # Above the pool's own limit, so Net::HTTP never reconnects a pooled session itself.
+      http.keep_alive_timeout = Pool::IDLE_TIMEOUT + 1
+      http.read_timeout = http.write_timeout = remaining
+      connect(http, limit, remaining, ip)
+      http
     end
 
     # Opens the connection: the TCP connect within +limit+ seconds and the TLS handshake within another +limit+
@@ -66,6 +83,81 @@ module DoubleCrawl
     rescue *FAILURES => e
       fail_with(APIConnectionError, "could not reach #{where(ip)}: #{e.message}", :connect)
     end
+
+    # @api private
+    # Started Net::HTTP sessions, idle between requests, by node IP and base (scheme, host, port): a session is
+    # reused only for the node and base it was opened to, and by one thread at a time.
+    class Pool
+      # Seconds a session may idle and still be reused, well under the router's 2-minute idle timeout, so a
+      # reused session is rarely one the router is closing. Node's SDK uses 4 s too.
+      IDLE_TIMEOUT = 4
+      # Idle sessions kept per node and base; one more is closed.
+      MAX_IDLE = 8
+
+      def initialize
+        @lock = Mutex.new
+        @idle = {}
+        @pid = Process.pid
+      end
+
+      # Takes an idle, started session for +key+ out of the pool, and closes the expired sessions of every key.
+      # A session that is no longer started is dropped, never handed out: Net::HTTP would reconnect it itself.
+      # @return [Net::HTTP, nil] nil when none is idle
+      def checkout(key)
+        expired = []
+        http = @lock.synchronize do
+          forget_after_fork
+          cutoff = now - IDLE_TIMEOUT
+          @idle.each_value { |idle| expired.concat(idle.shift(idle.count { |_, at| at <= cutoff })) }
+          session = nil
+          while (entry = @idle[key]&.pop)
+            break session = entry.first if entry.first.started?
+          end
+          @idle.delete_if { |_, idle| idle.empty? }
+          session
+        end
+        expired.each { |session, _| close(session) }
+        http
+      end
+
+      # Puts +http+ back for reuse under +key+, after a complete answer. Closes it instead when Net::HTTP has
+      # closed its connection (the server asked to), or the oldest idle session when +key+ has more than MAX_IDLE.
+      def checkin(key, http)
+        # Net::HTTP keeps no public sign of it: it closes its socket and would reconnect on the next request.
+        socket = http.instance_variable_get(:@socket)
+        return close(http) if socket.nil? || socket.closed?
+
+        surplus = @lock.synchronize do
+          forget_after_fork
+          idle = (@idle[key] ||= [])
+          idle << [http, now]
+          idle.shift.first if idle.size > MAX_IDLE
+        end
+        close(surplus) if surplus
+      end
+
+      private
+
+      # A forked process shares the parent's sockets: it leaves them to the parent and starts empty.
+      def forget_after_fork
+        return if @pid == Process.pid
+
+        @idle.clear
+        @pid = Process.pid
+      end
+
+      def close(http)
+        http.finish if http.started?
+      rescue IOError, SystemCallError, OpenSSL::SSL::SSLError
+        nil
+      end
+
+      def now
+        Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      end
+    end
+
+    POOL = Pool.new
 
     def where(ip)
       ip ? "DoubleCrawl at #{ip}" : "DoubleCrawl"

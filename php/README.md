@@ -91,8 +91,9 @@ $balance = $client->billing->balance();
 echo "{$balance->total} credits left\n";
 ```
 
-Keep one client for many calls. It holds no open connections, so there is nothing to close. It does hold what it
-knows about the router nodes (see [Router nodes](#router-nodes)).
+Keep one client for many calls. On PHP 8.4 and later it keeps its connections open between calls and reuses them
+(see [Your own Guzzle client](#your-own-guzzle-client)); they close when the client object is freed, so there is
+nothing to close. It also holds what it knows about the router nodes (see [Router nodes](#router-nodes)).
 
 ## Configuration
 
@@ -436,9 +437,17 @@ The SDK sets these request options on every request, so the client's own values 
 `timeout` (the time left in the call), `http_errors`, `allow_redirects` and `decode_content` (off). With
 `ext-curl` it also sets its own `curl` option array, which replaces one set on your client: `CURLOPT_RESOLVE`,
 proxy or certificate settings made through `curl` are dropped, so use Guzzle's `proxy`, `verify` and `cert`
-options instead. That array makes each request use a fresh connection, so curl never sends a request a second
-time on its own. For a request to a router node it also holds `CURLOPT_CONNECT_TO`, and `fetch` sets
-`connect_timeout` (5 seconds).
+options instead. On PHP 8.4 and later with libcurl 7.80 or newer (for `CURLOPT_PREREQFUNCTION`) that array lets
+curl reuse a connection idle for at most 4 seconds, well under the router's 2-minute idle timeout, and stops curl
+from sending a request a second time on its own: where curl would send it again on a new connection after a
+reused one closed without an answer, the call throws `ApiConnectionException` instead, retried only under the
+[retry rules](#retries). Middleware that sends a request again through the same handler (Guzzle's
+`RetryMiddleware`, for example) fails with a connection error on PHP 8.4 and later; use the SDK's `maxRetries`
+instead.
+Earlier PHP versions and older libcurl cannot stop that second send, so there the array makes each request use a
+fresh connection. For a request to a router node the array also holds `CURLOPT_CONNECT_TO`, `fetch` sets
+`connect_timeout` (5 seconds), and a send on a connection to any other address than that node fails as a
+connection error instead of reaching another node.
 
 `fetch` sends to the [router nodes](#router-nodes) only through a `GuzzleHttp\Client` whose handler is one of
 Guzzle's curl handlers (`CurlHandler`, `CurlMultiHandler`, or Guzzle's default, which picks them), with no

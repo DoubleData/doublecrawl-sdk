@@ -7,6 +7,7 @@ namespace DoubleCrawl\Tests;
 use DoubleCrawl\DoubleCrawl;
 use DoubleCrawl\Exception\ApiConnectionException;
 use DoubleCrawl\Exception\ApiException;
+use DoubleCrawl\Exception\ApiTimeoutException;
 use DoubleCrawl\Exception\ServerException;
 use DoubleCrawl\Exception\TargetUnreachedException;
 use GuzzleHttp\Client;
@@ -247,17 +248,28 @@ final class RetryTest extends TestCase
     #[RequiresPhpExtension('curl')]
     public function testCurlNeverResendsOnItsOwn(): void
     {
-        $process = proc_open([PHP_BINARY, __DIR__ . '/keep-alive-server.php'], [1 => ['pipe', 'w']], $pipes);
+        // Answers the first request on a connection; closes the connection after reading the second.
+        $process = proc_open([PHP_BINARY, __DIR__ . '/node-server.php', 'once'], [1 => ['pipe', 'w']], $pipes);
         self::assertIsResource($process);
         try {
-            $address = 'http://' . trim((string) fgets($pipes[1]));
+            $address = 'http://127.0.0.1:' . trim((string) fgets($pipes[1]));
             $http = new Client();
             $http->request('GET', $address . '/warm-up', ['timeout' => 5]);
-            $client = new DoubleCrawl(apiKey: 'ddr_test_key', baseUrl: $address, httpClient: $http);
+            $client = new DoubleCrawl(apiKey: 'ddr_test_key', baseUrl: $address, maxRetries: 3, httpClient: $http);
 
-            // The caller's pooled connection is #1; a connection that answered once could have died since and would be re-sent on.
-            self::assertSame('2', $client->fetch('https://example.com/', method: 'POST', timeout: 90.0)->header('X-Connection'));
-            self::assertSame('3', $client->fetch('https://example.com/', method: 'POST', timeout: 90.0)->header('X-Connection'));
+            if (defined('CURLOPT_PREREQFUNCTION')) {
+                // The fetch reuses the caller's connection, which takes the request and closes: curl must not send it again.
+                try {
+                    $client->fetch('https://example.com/', method: 'POST', timeout: 90.0);
+                    self::fail('expected ApiConnectionException');
+                } catch (ApiConnectionException $e) {
+                    self::assertNotInstanceOf(ApiTimeoutException::class, $e);
+                }
+            } else {
+                // Without the callback that stops a second send, every fetch has a fresh connection.
+                self::assertSame('2', $client->fetch('https://example.com/', method: 'POST', timeout: 90.0)->header('X-Connection'));
+            }
+            self::assertSame('3', $client->fetch('https://example.com/', method: 'POST', timeout: 90.0)->header('X-Requests'));
         } finally {
             proc_terminate($process);
             proc_close($process);
