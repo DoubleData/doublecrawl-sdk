@@ -251,9 +251,12 @@ after the wait, and only on:
 - a refused connection, for any method;
 - no usable router node (`APIUnavailableError`), as its last node's error would be, and for any method when no
   node was tried;
-- a connection that broke off or gave no answer, a 5xx from something other than the service, or a
-  `500 internal_error`, for `GET` and `HEAD` only;
+- a connection that broke off or gave no answer, a 5xx from something other than the service, or a `500`
+  from the service, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
+
+An error answer whose `X-DD-Session-State` is `rotated` is never retried: the session now has a new identity,
+and whether to go on under it is yours to decide.
 
 With the default 95-second timeout, a retry fits only when the first attempt failed within about 4 seconds;
 a later failure is returned as an error. A `GET` or `HEAD` whose answer was lost may still have reached the
