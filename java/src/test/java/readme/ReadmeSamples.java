@@ -14,6 +14,7 @@ import com.doublecrawl.model.Usage;
 import com.doublecrawl.model.UsageItem;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import okhttp3.OkHttpClient;
 
@@ -125,6 +126,14 @@ final class ReadmeSamples {
         System.out.println(
                 first.sessionState().orElse("") + " " + second.sessionState().orElse(""));
         // new continued
+    }
+
+    static void routerNodes() {
+        // Only these nodes, never refreshed; also with an http:// base URL.
+        DoubleCrawl pinned =
+                DoubleCrawl.builder().nodes(List.of("192.0.2.10", "192.0.2.11")).build();
+        // By hostname, as without routing.
+        DoubleCrawl plain = DoubleCrawl.builder().nodes(List.of()).build();
     }
 
     static void billing(DoubleCrawl client) {

@@ -1,21 +1,27 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import os
 import sys
+import weakref
 from asyncio import sleep as async_sleep
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Sequence
 from random import uniform
 from time import monotonic, sleep
 from types import TracebackType
 from typing import Any, Literal, Optional, TypeVar, Union
 
+import httpcore
 import httpx
 import pydantic
 
+from . import _nodes
 from ._billing import AsyncBilling, Billing, parse_billing, retry_wait
-from ._errors import ConfigurationError
+from ._errors import APIUnavailableError, ConfigurationError
+from ._nodes import NodesAnswer, is_ipv4, read_nodes_answer
 from ._page import Page
+from ._route import NODES_CONNECT_TIMEOUT, NODES_TIMEOUT, AsyncRoute, Call, Route
 from ._wire import (
     CONTROL,
     FETCH_TIMEOUT_FLOOR,
@@ -39,6 +45,11 @@ T = TypeVar("T")
 
 MAX_BILLING_WAIT = 30.0
 
+# A shared httpx client routes for the first base only, so its pool never holds a connection to
+# a node checked for another base; other bases go by hostname. Not covered: the caller's own
+# requests to a node's IP through that client, or a billing base that is a node's IP.
+_routed_base: weakref.WeakKeyDictionary[Any, str] = weakref.WeakKeyDictionary()
+
 
 class _BaseClient:
     def __init__(
@@ -51,10 +62,12 @@ class _BaseClient:
         timeout: float,
         billing_timeout: float,
         max_retries: int,
+        nodes: Optional[Sequence[str]],
     ) -> None:
         check_base_url("base_url", base_url)
         check_base_url("billing_base_url", billing_base_url)
         check_client_options(timeout, billing_timeout, max_retries)
+        self._nodes = _check_nodes(nodes)
         self._api_key = _key(api_key, "DOUBLECRAWL_API_KEY")
         self._billing_key = _key(billing_key, "DOUBLECRAWL_BILLING_KEY")
         self._base_url = base_url
@@ -62,6 +75,57 @@ class _BaseClient:
         self._timeout = timeout
         self._billing_timeout = billing_timeout
         self._max_retries = max_retries
+        self._base = httpx.URL(base_url)
+
+    def _route_host(self, http: httpx.Client | httpx.AsyncClient, owned: bool) -> Optional[str]:
+        """The host to route over its router nodes, or None to send by hostname: routing needs
+        an https base with a DNS name, or a non-empty `nodes`, and no proxy, mount or other
+        transport in `http`."""
+        nodes, base = self._nodes, self._base
+        host = base.raw_host.decode("ascii")
+        if nodes is not None and not nodes:
+            return None
+        if nodes is None and (base.scheme != "https" or host == "localhost" or _is_ip(host)):
+            return None
+        if not _direct(http):
+            return None
+        identity = f"{base.scheme}://{base.netloc.decode('ascii')}"
+        if not owned and _routed_base.setdefault(http, identity) != identity:
+            return None
+        return host
+
+    def _node_request(
+        self,
+        http: httpx.Client | httpx.AsyncClient,
+        method: str,
+        url: str,
+        headers: dict[str, str],
+        content: bytes,
+        ip: Optional[str],
+    ) -> httpx.Request:
+        """A request to `url`, sent to the router node `ip` when given: the URL holds the IP,
+        while `Host` and the TLS name and check stay the base's (for an IP base, its IP)."""
+        if ip is None:
+            return http.build_request(method, url, headers=headers, content=content)
+        target = httpx.URL(url).copy_with(host=ip)
+        extensions = {}
+        if target.scheme == "https":
+            extensions["sni_hostname"] = self._base.raw_host.decode("ascii")
+        headers = {**headers, "Host": self._base.netloc.decode("ascii")}
+        return http.build_request(
+            method, target, headers=headers, content=content, extensions=extensions
+        )
+
+    def _nodes_request(
+        self, http: httpx.Client | httpx.AsyncClient, ip: str
+    ) -> Optional[httpx.Request]:
+        """`GET /nodes` for the node `ip`; None without a usable API key."""
+        key = self._api_key
+        if key is None or CONTROL.search(key):
+            return None
+        url = f"{str(self._base).rstrip('/')}/nodes"
+        headers = {"Authorization": f"Bearer {key}", "User-Agent": USER_AGENT}
+        return self._node_request(http, "GET", url, headers, b"", ip)
 
     def _prepare(
         self,
@@ -144,20 +208,70 @@ def _usable(key: Optional[str], name: str, option: str, env: str) -> str:
     return key
 
 
+def _check_nodes(nodes: object) -> Optional[list[str]]:
+    """The `nodes` option: None, or a list of IPv4 dotted quads, duplicates folded."""
+    if nodes is None:
+        return None
+    if (
+        isinstance(nodes, (str, bytes))
+        or not isinstance(nodes, Sequence)
+        or not all(is_ipv4(ip) for ip in nodes)
+    ):
+        raise ConfigurationError("nodes must be a list of IPv4 addresses such as '192.0.2.1'")
+    return list(dict.fromkeys(nodes))
+
+
+def _is_ip(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
+def _direct(http: httpx.Client | httpx.AsyncClient) -> bool:
+    """Whether `http` connects by itself through httpx's own transport: no proxy (given or from
+    the environment), no mount and no other transport, any of which would not honour the
+    node's IP or the TLS name. Judged by type, not by trying."""
+    mounts = getattr(http, "_mounts", None)
+    if not isinstance(mounts, dict) or any(t is not None for t in mounts.values()):
+        return False
+    transport = getattr(http, "_transport", None)
+    pool = getattr(transport, "_pool", None)
+    return (type(transport), type(pool)) in (
+        (httpx.HTTPTransport, httpcore.ConnectionPool),
+        (httpx.AsyncHTTPTransport, httpcore.AsyncConnectionPool),
+    )
+
+
 def _http_request(
-    http: httpx.Client | httpx.AsyncClient, req: Request, attempt: int
+    client: _BaseClient,
+    http: httpx.Client | httpx.AsyncClient,
+    req: Request,
+    attempt: int,
+    ip: Optional[str],
 ) -> httpx.Request:
     headers = dict(req.headers)
     if attempt:
         suffix = f".r{attempt}"
         headers["X-DD-Request-Id"] = headers["X-DD-Request-Id"][: 128 - len(suffix)] + suffix
-    return http.build_request("POST", req.url, headers=headers, content=req.content)
+    return client._node_request(http, "POST", req.url, headers, req.content, ip)
 
 
-def _start(request: httpx.Request, deadline: float) -> float:
-    """Bounds every step of an attempt by the time left of the call; returns that time."""
+def _previous(error: Union[httpx.TransportError, APIUnavailableError]) -> Optional[BaseException]:
+    """The node error a retry is sent after."""
+    return error if isinstance(error, httpx.TransportError) else error.__cause__
+
+
+def _start(request: httpx.Request, deadline: float, connect: Optional[float]) -> float:
+    """Bounds every step of an attempt by the time left of the call, and the connect and the
+    TLS handshake each by `connect` seconds as well; returns the time left.
+
+    httpcore gives the connect timeout to the socket (sync) or cancels the step (async), so a
+    connect or handshake that runs out stops; transports other than httpx's own ignore it."""
     remaining = deadline - monotonic()
-    request.extensions["timeout"] = httpx.Timeout(remaining).as_dict()
+    limit = remaining if connect is None else min(connect, remaining)
+    request.extensions["timeout"] = httpx.Timeout(remaining, connect=limit).as_dict()
     # The service relays the target's Content-Encoding; letting it compress as well would make
     # the two indistinguishable.
     request.headers["Accept-Encoding"] = "identity"
@@ -165,7 +279,8 @@ def _start(request: httpx.Request, deadline: float) -> float:
 
 
 def _refresh_timeouts(request: httpx.Request, deadline: float) -> None:
-    """Gives each sync step the time left as it starts, not as the attempt started.
+    """Gives each sync step after the connect the time left as it starts, not as the attempt
+    started.
 
     This relies on httpcore reading `extensions["timeout"]` afresh at each step; other
     transports ignore it, leaving the per-chunk check in `_exchange` as the only bound. The
@@ -173,11 +288,12 @@ def _refresh_timeouts(request: httpx.Request, deadline: float) -> None:
     timeouts = request.extensions["timeout"]
 
     def trace(event: str, info: dict[str, Any]) -> None:
-        # httpcore reads the timeouts afresh as each step (connect, send, receive headers,
-        # receive body) starts. At least 1 ms: 0 would make the socket non-blocking, so a
-        # passed deadline would surface as a connection error rather than a timeout.
+        # httpcore reads the timeouts afresh as each step (send, receive headers, receive body)
+        # starts. At least 1 ms: 0 would make the socket non-blocking, so a passed deadline
+        # would surface as a connection error rather than a timeout.
         if event.endswith(".started"):
-            timeouts.update(dict.fromkeys(timeouts, max(deadline - monotonic(), 0.001)))
+            left = max(deadline - monotonic(), 0.001)
+            timeouts.update({k: left for k in timeouts if k != "connect"})
 
     request.extensions["trace"] = trace
 
@@ -203,13 +319,16 @@ class DoubleCrawl(_BaseClient):
         max_retries: How many times a failed `fetch`, or a rate-limited or unavailable
             Billing call, may be retried; 0 or more.
         http_client: An `httpx.Client` to send through; the caller keeps ownership of it.
+        nodes: IPv4 addresses of the router nodes `fetch` uses instead of finding them, also
+            over http; an empty list sends by hostname. See "Router nodes" in the README.
 
     An empty key counts as not given.
 
     Raises:
         ConfigurationError: An option is invalid: a base URL that is not an absolute http(s)
             URL, a `timeout` below 90, a `billing_timeout` of 0 or less, a negative
-            `max_retries`, or a value that is not a number.
+            `max_retries`, a value that is not a number, or `nodes` that is not a list of
+            IPv4 addresses.
     """
 
     def __init__(
@@ -223,6 +342,7 @@ class DoubleCrawl(_BaseClient):
         billing_timeout: float = 30.0,
         max_retries: int = 1,
         http_client: Optional[httpx.Client] = None,
+        nodes: Optional[Sequence[str]] = None,
     ) -> None:
         super().__init__(
             api_key=api_key,
@@ -232,9 +352,12 @@ class DoubleCrawl(_BaseClient):
             timeout=timeout,
             billing_timeout=billing_timeout,
             max_retries=max_retries,
+            nodes=nodes,
         )
         self._owns_http = http_client is None
         self._http = http_client or httpx.Client()
+        host = self._route_host(self._http, self._owns_http)
+        self._route = None if host is None else Route(host, self._nodes, self._ask_nodes)
         self.billing = Billing(self)
         """The Billing API: balance, usage, invoices, keys and agents."""
 
@@ -258,7 +381,7 @@ class DoubleCrawl(_BaseClient):
             method: HTTP method for the target.
             headers: Headers for the target: a mapping of name to value or list of values
                 (`httpx.Headers` included), or a sequence of `(name, value)` pairs. Repeated
-                values are sent in order.
+                values are sent in order, and so is the order of the names.
             body: Request body for the target; a string is sent as UTF-8.
             country: Two-letter country the target should be reached from.
             session_id: Sends requests with the same id from one exit address.
@@ -270,19 +393,22 @@ class DoubleCrawl(_BaseClient):
             ValidationError: An argument is invalid; nothing was sent.
             ConfigurationError: No API key is set.
             APIError: The service answered with an error.
-            APIConnectionError: The service could not be reached.
+            APIConnectionError: The service could not be reached; `APIUnavailableError` when
+                no router node was usable.
         """
         req = self._prepare(
             url, method, headers, body, country, session_id, redirect, request_id, timeout
         )
         deadline = monotonic() + req.timeout
         attempt = 0
+        previous: Optional[BaseException] = None
         while True:
-            answer: Answer | httpx.TransportError
+            answer: Answer | httpx.TransportError | APIUnavailableError
             try:
-                answer = self._exchange(_http_request(self._http, req, attempt), deadline, True)
-            except httpx.TransportError as exc:
+                answer = self._send(req, attempt, deadline, previous)
+            except (httpx.TransportError, APIUnavailableError) as exc:
                 answer = exc
+                previous = _previous(exc)
             result, again = settle(req.method, answer, req.timeout)
             delay = self._retry_delay(attempt, again, deadline)
             if delay is None:
@@ -298,7 +424,7 @@ class DoubleCrawl(_BaseClient):
         attempt = 0
         while True:
             try:
-                status, headers, body = self._exchange(request, deadline, False)
+                status, headers, body = self._exchange(request, deadline, False, None)
             except httpx.TransportError as exc:
                 raise transport_error(exc, self._billing_timeout) from exc
             wait = self._billing_delay(status, headers, attempt, deadline)
@@ -307,11 +433,36 @@ class DoubleCrawl(_BaseClient):
             sleep(wait)
             attempt += 1
 
-    def _exchange(self, request: httpx.Request, deadline: float, raw: bool) -> Answer:
+    def _send(
+        self, req: Request, attempt: int, deadline: float, previous: Optional[BaseException]
+    ) -> Answer:
+        """One send: over the router nodes when routing applies, else by hostname."""
+
+        def via(ip: Optional[str]) -> Answer:
+            request = _http_request(self, self._http, req, attempt, ip)
+            return self._exchange(request, deadline, True, _nodes.CONNECT_TIMEOUT)
+
+        if self._route is None:
+            return via(None)
+        session = req.headers.get("X-DD-Session-Id")
+        return self._route.send(Call(session, deadline, attempt == 0, previous), via)
+
+    def _ask_nodes(self, ip: str) -> NodesAnswer:
+        """Asks the node `ip` for `/nodes`, within 5 s, connected within 2 s."""
+        request = self._nodes_request(self._http, ip)
+        if request is None:
+            return None
+        deadline = monotonic() + NODES_TIMEOUT
+        status, headers, body = self._exchange(request, deadline, False, NODES_CONNECT_TIMEOUT)
+        return read_nodes_answer(status, headers, body)
+
+    def _exchange(
+        self, request: httpx.Request, deadline: float, raw: bool, connect: Optional[float]
+    ) -> Answer:
         # Each step gets the time left as it starts, but httpcore keeps one read
         # timeout for the whole body, so the deadline is also rechecked per chunk: a body that
         # stalls after some chunks can overrun by up to the time those chunks took.
-        _start(request, deadline)
+        _start(request, deadline, connect)
         _refresh_timeouts(request, deadline)
         response = self._http.send(request, stream=True)
         try:
@@ -361,6 +512,7 @@ class AsyncDoubleCrawl(_BaseClient):
         billing_timeout: float = 30.0,
         max_retries: int = 1,
         http_client: Optional[httpx.AsyncClient] = None,
+        nodes: Optional[Sequence[str]] = None,
     ) -> None:
         super().__init__(
             api_key=api_key,
@@ -370,9 +522,12 @@ class AsyncDoubleCrawl(_BaseClient):
             timeout=timeout,
             billing_timeout=billing_timeout,
             max_retries=max_retries,
+            nodes=nodes,
         )
         self._owns_http = http_client is None
         self._http = http_client or httpx.AsyncClient()
+        host = self._route_host(self._http, self._owns_http)
+        self._route = None if host is None else AsyncRoute(host, self._nodes, self._ask_nodes)
         self.billing = AsyncBilling(self)
         """The Billing API: balance, usage, invoices, keys and agents."""
 
@@ -396,7 +551,7 @@ class AsyncDoubleCrawl(_BaseClient):
             method: HTTP method for the target.
             headers: Headers for the target: a mapping of name to value or list of values
                 (`httpx.Headers` included), or a sequence of `(name, value)` pairs. Repeated
-                values are sent in order.
+                values are sent in order, and so is the order of the names.
             body: Request body for the target; a string is sent as UTF-8.
             country: Two-letter country the target should be reached from.
             session_id: Sends requests with the same id from one exit address.
@@ -408,20 +563,22 @@ class AsyncDoubleCrawl(_BaseClient):
             ValidationError: An argument is invalid; nothing was sent.
             ConfigurationError: No API key is set.
             APIError: The service answered with an error.
-            APIConnectionError: The service could not be reached.
+            APIConnectionError: The service could not be reached; `APIUnavailableError` when
+                no router node was usable.
         """
         req = self._prepare(
             url, method, headers, body, country, session_id, redirect, request_id, timeout
         )
         deadline = monotonic() + req.timeout
         attempt = 0
+        previous: Optional[BaseException] = None
         while True:
-            answer: Answer | httpx.TransportError
+            answer: Answer | httpx.TransportError | APIUnavailableError
             try:
-                request = _http_request(self._http, req, attempt)
-                answer = await self._exchange(request, deadline, True)
-            except httpx.TransportError as exc:
+                answer = await self._send(req, attempt, deadline, previous)
+            except (httpx.TransportError, APIUnavailableError) as exc:
                 answer = exc
+                previous = _previous(exc)
             result, again = settle(req.method, answer, req.timeout)
             delay = self._retry_delay(attempt, again, deadline)
             if delay is None:
@@ -437,7 +594,7 @@ class AsyncDoubleCrawl(_BaseClient):
         attempt = 0
         while True:
             try:
-                status, headers, body = await self._exchange(request, deadline, False)
+                status, headers, body = await self._exchange(request, deadline, False, None)
             except httpx.TransportError as exc:
                 raise transport_error(exc, self._billing_timeout) from exc
             wait = self._billing_delay(status, headers, attempt, deadline)
@@ -446,8 +603,33 @@ class AsyncDoubleCrawl(_BaseClient):
             await async_sleep(wait)
             attempt += 1
 
-    async def _exchange(self, request: httpx.Request, deadline: float, raw: bool) -> Answer:
-        remaining = _start(request, deadline)
+    async def _send(
+        self, req: Request, attempt: int, deadline: float, previous: Optional[BaseException]
+    ) -> Answer:
+        """One send: over the router nodes when routing applies, else by hostname."""
+
+        async def via(ip: Optional[str]) -> Answer:
+            request = _http_request(self, self._http, req, attempt, ip)
+            return await self._exchange(request, deadline, True, _nodes.CONNECT_TIMEOUT)
+
+        if self._route is None:
+            return await via(None)
+        session = req.headers.get("X-DD-Session-Id")
+        return await self._route.send(Call(session, deadline, attempt == 0, previous), via)
+
+    async def _ask_nodes(self, ip: str) -> NodesAnswer:
+        """Asks the node `ip` for `/nodes`, within 5 s, connected within 2 s."""
+        request = self._nodes_request(self._http, ip)
+        if request is None:
+            return None
+        deadline = monotonic() + NODES_TIMEOUT
+        answer = await self._exchange(request, deadline, False, NODES_CONNECT_TIMEOUT)
+        return read_nodes_answer(*answer)
+
+    async def _exchange(
+        self, request: httpx.Request, deadline: float, raw: bool, connect: Optional[float]
+    ) -> Answer:
+        remaining = _start(request, deadline, connect)
         try:
             return await _within(remaining, self._read(request, raw))
         except asyncio.TimeoutError:
@@ -465,7 +647,10 @@ class AsyncDoubleCrawl(_BaseClient):
         return response.status_code, response.headers, body
 
     async def aclose(self) -> None:
-        """Closes the HTTP client, unless the caller passed it in."""
+        """Stops a running refresh of the router nodes, and closes the HTTP client unless the
+        caller passed it in."""
+        if self._route is not None:
+            await self._route.aclose()
         if self._owns_http:
             await self._http.aclose()
 

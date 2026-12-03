@@ -40,6 +40,7 @@ fully typed, built on
 - [Retries](#retries)
 - [Timeouts](#timeouts)
 - [Sessions](#sessions)
+- [Router nodes](#router-nodes)
 - [Billing](#billing)
 
 ## Install
@@ -113,7 +114,8 @@ Use a client as a context manager, or call `close()` (`await aclose()` for the a
 one client for many calls: it reuses its connections.
 
 To control the HTTP layer (proxies, limits, event hooks), pass your own `httpx.Client` or `httpx.AsyncClient`
-as `http_client`. You keep ownership of it: closing the DoubleCrawl client leaves it open.
+as `http_client`. You keep ownership of it: closing the DoubleCrawl client leaves it open. A client with a proxy,
+a mount or a transport of its own sends `fetch` by hostname (see [Router nodes](#router-nodes)).
 
 ```python
 import httpx
@@ -157,14 +159,15 @@ with httpx.Client(transport=httpx.MockTransport(fake_service)) as http:
 | `billing_timeout` | | `30.0` | Seconds a whole billing call may take, retries included; any positive value |
 | `max_retries` | | `1` | How many times a failed call may be retried |
 | `http_client` | | a new one | An `httpx.Client` (`httpx.AsyncClient` for the async client) to send through |
+| `nodes` | | | IPv4 addresses of the router nodes `fetch` uses instead of finding them; `[]` sends by hostname. See [Router nodes](#router-nodes) |
 
 An option wins over its environment variable. Keys are stripped of surrounding whitespace, and a blank key
 counts as not given. A missing key, or one that contains a control character, is not an error when you
 construct the client: the first call that needs it raises `ConfigurationError` (the message never shows the
 key), so a fetch-only program needs no billing key. Any other invalid option (a base URL without an http(s)
 scheme or a host, or with a query or fragment, a `timeout` below 90, a `billing_timeout` of 0 or less, a
-negative `max_retries`, a value that is not a finite number) raises `ConfigurationError` when the client is
-built.
+negative `max_retries`, a value that is not a finite number, `nodes` that is not a list of IPv4 addresses such as
+`"192.0.2.1"`) raises `ConfigurationError` when the client is built.
 
 ## Fetching pages
 
@@ -180,7 +183,7 @@ keyword-only:
 | Argument | Type | Default | Purpose |
 | --- | --- | --- | --- |
 | `method` | `str` | `"GET"` | HTTP method for the target, sent upper-cased |
-| `headers` | mapping, `httpx.Headers` or sequence of pairs | none | Headers for the target, values as `str`. A list value sends the header once per item |
+| `headers` | mapping, `httpx.Headers` or sequence of pairs | none | Headers for the target, values as `str`. A list value sends the header once per item. Their order is sent too; only the first 64 names are sent as the order (the service's limit), and the service places the rest after them |
 | `body` | `bytes \| str` | none | Body for the target; a `str` is sent as UTF-8 |
 | `country` | `str` | none | Two-letter country code to fetch from, such as `"DE"` (see below) |
 | `session_id` | `str` | none | Send calls from one exit address, see [Sessions](#sessions) |
@@ -258,6 +261,7 @@ that is not JSON.
 | `ConfigurationError` | A key is missing, or a client option is invalid (see [Configuration](#configuration)) |
 | `APIConnectionError` | The service could not be reached, something other than the service answered (`status` is set then), or the Billing API answered with a body the SDK cannot read |
 | `APITimeoutError` | The call's timeout passed (a subclass of `APIConnectionError`) |
+| `APIUnavailableError` | No router node was usable; `__cause__` is the last node's error, if any (a subclass of `APIConnectionError`) |
 | `OutcomeError` | Raised by `page.raise_for_outcome()`; `err.page` is the page. Base of the two below |
 | `AbsentError` | The target says the page does not exist |
 | `RefusedError` | Any other outcome than `delivered` or `absent` |
@@ -293,10 +297,15 @@ The SDK retries a failed call at most `max_retries` times (default `1`), only in
 **`fetch`** waits about one second, and retries only when at least 90 seconds of the call's timeout are left
 after the wait, and only on:
 
-- a refused connection, for any method;
-- a connection that broke off or gave no answer, a 5xx from something other than the service, or a
-  `500 internal_error`, for `GET` and `HEAD` only;
+- a refused connection or a failed TLS handshake, for any method; a rejected certificate is never retried;
+- no usable router node (`APIUnavailableError`), as its last node's error would be, and for any method when no
+  node was tried;
+- a connection that broke off, gave no answer or was not made within 5 seconds, a 5xx from something other
+  than the service, or a `500` from the service, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
+
+An error answer whose `X-DD-Session-State` is `rotated` is never retried: the session now has a new identity,
+and whether to go on under it is yours to decide.
 
 With the default 95-second timeout, a retry fits only when the first attempt failed within about 4 seconds;
 a later failure is returned as an error. A `GET` or `HEAD` whose answer was lost may still have reached the
@@ -320,7 +329,8 @@ Set `max_retries=0` to turn retries off.
 - **`billing_timeout`** (default 30 seconds) is for `billing.*` calls. It is set on the client only and can be
   any positive number of seconds. `timeout` never changes it.
 
-A call that runs out of time raises `APITimeoutError`. The async client enforces the deadline exactly. The
+A call that runs out of time raises `APITimeoutError`. Within that time, a `fetch` connect has at most 5 seconds
+and its TLS handshake another 5 seconds; one that is not done by then raises `APIConnectionError`. The async client enforces the deadline exactly. The
 sync client checks it between steps and between body chunks, so a body that stalls after some chunks can
 overrun by the time those chunks took.
 
@@ -351,6 +361,53 @@ with DoubleCrawl() as client:
 when the session moved to a new exit address: drop cookies and tokens tied to the old address, and sign in again
 if the site needs it. DoubleCrawl does not store cookies; send them in the headers of each call. Send a session's
 first call alone and wait for its answer; later calls can run in parallel. A session expires after 60 to 900 seconds idle, or 60 minutes after it began; the next call then reports `new`.
+
+## Router nodes
+
+The fetch API runs on several router nodes behind `api.doublecrawl.com`. `fetch` connects to them by address
+itself, instead of leaving the choice to the system's resolver:
+
+- **Finding them.** The first call reads the hostname's IPv4 addresses through the system resolver (the hosts
+  file included), waiting at most 5 seconds; after that the SDK asks a node for the current list every 30
+  seconds, every 5 seconds while a node is left out or a call waits. A call starts the refresh (on a
+  background thread, or an asyncio task for `AsyncDoubleCrawl`) and does not wait for it. An address leaves
+  the list after three answers without it. While no address is known, calls go by hostname.
+- **Sessions.** Calls with the same `session_id` go to the same node while it is usable; calls without one are
+  spread at random. A session also works on another node, so a move is not an error; the same node only lets the
+  service reuse what it holds for the session.
+- **Failures.** A node whose connection is refused or not made within 5 seconds, or whose TLS handshake fails
+  or does not finish within another 5 seconds, is left out for 5 seconds, then 10, 20 and 60 while it keeps
+  failing, and the call moves on to the next node with the same request id: the first node never saw it. A
+  connection that drops after the request was sent, or a call that runs out of time, is not moved to another
+  node, because the node may have acted on it; it goes through the [retry rules](#retries). A move needs at
+  least 90 seconds of the call's timeout left: after a connect that took the full 5 seconds, the default
+  95-second timeout leaves less, and the call raises `APIUnavailableError`; a `timeout` of 100 leaves room to
+  move on.
+- **No usable node.** The call waits for one, at most 10 seconds and never so long that less than 90 seconds of
+  its timeout would be left (with the default 95-second timeout, about 5 seconds), then raises
+  `APIUnavailableError`, whose `__cause__` is the last node's error.
+
+The certificate is always checked against the base URL's host (its IP address when the base URL has one),
+never against a node's address, and `Host` is that host. The list of nodes, their health and the waiting calls
+belong to one client: create one client and reuse it. A `DoubleCrawl` client is safe to share between threads.
+
+Routing applies when `base_url` is `https` with a hostname (not an IP address or `localhost`). Calls go by
+hostname instead when the HTTP client sends through a proxy (`proxy=`, `mounts=`, or `HTTPS_PROXY`/`ALL_PROXY`
+read from the environment with `trust_env`; also for hosts that `NO_PROXY` excludes) or through a transport
+other than httpx's own (`httpx.MockTransport` included). An `http_client` shared by clients with different
+base URLs routes for the first of them only; the others go by hostname. The `nodes` option overrides the
+default:
+
+```python
+from doublecrawl import DoubleCrawl
+
+# Only these nodes, never refreshed; also with an http:// base_url.
+pinned = DoubleCrawl(nodes=["192.0.2.10", "192.0.2.11"])
+# By hostname, as without routing.
+plain = DoubleCrawl(nodes=[])
+```
+
+A proxy wins over `nodes`. Billing calls always go by hostname.
 
 ## Billing
 

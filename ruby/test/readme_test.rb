@@ -9,7 +9,7 @@ class ReadmeTest < Minitest::Test
   SHOWN = /^\s*puts .* # => ([^…\n]+)$/
 
   def test_readme_has_samples
-    assert_equal 9, SAMPLES.size
+    assert_equal 10, SAMPLES.size
     assert_equal 4, SAMPLES.sum { |sample| sample.scan(SHOWN).size }
   end
 

@@ -44,6 +44,13 @@ def test_retry_internal_error_get_once(fetch: Fetch, clock: Clock) -> None:
     assert 0.8 <= clock.sleeps[0] <= 1.2
 
 
+@pytest.mark.parametrize("code", ["unknown", "something_new"])
+def test_retry_any_service_500_get(code: str, fetch: Fetch, clock: Clock) -> None:
+    recorder = Recorder(router(500, code), target(b"ok"))
+    assert fetch(recorder).text() == "ok"
+    assert len(recorder.requests) == 2
+
+
 def test_retry_id_cut_to_128(fetch: Fetch, clock: Clock) -> None:
     recorder = Recorder(router(500, "internal_error"), target(b"ok"))
     fetch(recorder, request_id="a" * 128)
@@ -164,5 +171,28 @@ def test_deadline_spans_retries(fetch: Fetch, clock: Clock) -> None:
 
     fetch(slow, timeout=95)
     first, second = (r.extensions["timeout"] for r in recorder.requests)
-    assert first == dict.fromkeys(("connect", "read", "write", "pool"), 95)
+    # The connect has its own 5 s limit within the call's time.
+    assert first == {"connect": 5, **dict.fromkeys(("read", "write", "pool"), 95)}
     assert second["read"] == pytest.approx(95 - 2 - clock.sleeps[0])
+
+
+@pytest.mark.parametrize(
+    ("method", "status", "headers", "code"),
+    [
+        ("GET", 500, [], "internal_error"),
+        ("POST", 502, [("X-DD-Retry-After-Ms", "0")], "target_unreached"),
+    ],
+    ids=["internal_error", "untried room"],
+)
+def test_no_retry_under_rotated_session(
+    method: str, status: int, headers: list[tuple[str, str]], code: str, fetch: Fetch, clock: Clock
+) -> None:
+    response = answer(
+        status,
+        [("X-DD-Answered-By", "double-router"), ("X-DD-Session-State", "rotated"), *headers],
+        f'{{"code": "{code}"}}'.encode(),
+    )
+    recorder = Recorder(response, target(b"ok"))
+    with pytest.raises(APIError):
+        fetch(recorder, method=method, session_id="s1")
+    assert len(recorder.requests) == 1

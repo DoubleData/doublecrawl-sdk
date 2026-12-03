@@ -1,9 +1,13 @@
 package doublecrawl
 
 import (
+	"context"
 	"fmt"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 )
@@ -31,6 +35,11 @@ type Client struct {
 	billingTimeout time.Duration
 	maxRetries     int
 	httpClient     *http.Client
+	// nodes is the WithNodes list: nil when not given, empty to turn routing off.
+	nodes          []string
+	route          *route // nil: by hostname
+	nodeClients    *nodeClients
+	connectTimeout time.Duration
 }
 
 // String describes the client without its keys, so printing it with fmt cannot leak them.
@@ -78,11 +87,18 @@ func WithMaxRetries(n int) Option { return func(c *Client) { c.maxRetries = n } 
 // Timeout: WithTimeout, WithBillingTimeout and ctx bound every call.
 func WithHTTPClient(hc *http.Client) Option { return func(c *Client) { c.httpClient = hc } }
 
+// WithNodes sets the IPv4 addresses of the router nodes Fetch sends to, instead
+// of finding them, also with an http base URL. With no address, every Fetch goes
+// by the base URL's hostname. A proxy wins over it. See "Router nodes" in the README.
+func WithNodes(ips ...string) Option {
+	return func(c *Client) { c.nodes = append([]string{}, ips...) }
+}
+
 // New returns a Client. It returns a KindConfiguration error for an invalid option:
 // a base URL that is not an absolute http or https URL without a query or fragment,
 // a timeout under 90 s, a billing timeout that is not positive, or a negative retry
-// count, or a key with a control character. A missing key is reported when its API
-// is first called, not here.
+// count, a key with a control character, or a node that is not an IPv4 address. A
+// missing key is reported when its API is first called, not here.
 func New(opts ...Option) (*Client, error) {
 	c := &Client{
 		baseURL:        defaultBaseURL,
@@ -90,6 +106,7 @@ func New(opts ...Option) (*Client, error) {
 		timeout:        defaultTimeout,
 		billingTimeout: defaultBillingTimeout,
 		maxRetries:     1,
+		connectTimeout: connectTimeout,
 	}
 	for _, opt := range opts {
 		opt(c)
@@ -119,8 +136,67 @@ func New(opts ...Option) (*Client, error) {
 	}
 	c.baseURL = strings.TrimRight(c.baseURL, "/")
 	c.billingBaseURL = strings.TrimRight(c.billingBaseURL, "/")
+	for _, ip := range c.nodes {
+		if !isIPv4(ip) {
+			return nil, configurationError("nodes must be IPv4 addresses such as \"192.0.2.1\", got %q", ip)
+		}
+	}
 	c.httpClient = noRedirects(c.httpClient)
+	c.route = c.newRoute()
 	return c, nil
+}
+
+// newRoute returns the router-node routing of Fetch, or nil to go by hostname: it
+// applies over the WithNodes list when that is not empty, else when the base URL
+// is https with a DNS name; never through a proxy or a transport that cannot dial
+// a node.
+func (c *Client) newRoute() *route {
+	if c.nodes != nil && len(c.nodes) == 0 {
+		return nil
+	}
+	base, err := url.Parse(c.baseURL)
+	if err != nil {
+		return nil
+	}
+	host := base.Hostname()
+	if _, err := netip.ParseAddr(host); c.nodes == nil && (base.Scheme != "https" || err == nil || strings.EqualFold(host, "localhost")) {
+		return nil
+	}
+	t, ok := c.httpClient.Transport.(*http.Transport)
+	if c.httpClient.Transport == nil {
+		t, ok = http.DefaultTransport.(*http.Transport)
+	}
+	//lint:ignore SA1019 a transport that dials TLS itself would get the node's IP as the address
+	if !ok || t.DialTLSContext != nil || t.DialTLS != nil {
+		return nil
+	}
+	if t.Proxy != nil {
+		if proxy, err := t.Proxy(&http.Request{URL: base}); err != nil || proxy != nil {
+			return nil
+		}
+	}
+	c.nodeClients = &nodeClients{base: c.httpClient, transport: t, limit: c.connectTimeout, clients: map[string]*http.Client{}}
+	return newRoute(routeOptions{host: host, fixed: slices.Compact(slices.Sorted(slices.Values(c.nodes))), fetchNodes: c.fetchNodes})
+}
+
+// fetchNodes asks the router node ip for the current list of nodes.
+func (c *Client) fetchNodes(ip string) (ips []string, notServed, ok bool) {
+	if c.apiKey == "" {
+		return nil, false, false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), nodesTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/nodes", nil)
+	if err != nil {
+		return nil, false, false
+	}
+	req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	req.Header.Set("User-Agent", userAgent)
+	a, _, err := c.exchange(req, ip, nodesConnectTimeout)
+	if err != nil {
+		return nil, false, false
+	}
+	return readNodesAnswer(a.resp.StatusCode, a.resp.Header, a.body)
 }
 
 // noRedirects returns a copy of hc (or of a default client) that hands redirects back

@@ -9,10 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/http/httptrace"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -23,6 +27,13 @@ type FetchOptions struct {
 	// Header holds the headers for the target; every value of a name is sent, in order.
 	// The SDK adds none, Accept-Encoding included.
 	Header http.Header
+	// HeaderOrder lists header names in the order they should be sent, each once; names
+	// match case-insensitively. An http.Header has no order, so without it the service
+	// sorts the application headers (Authorization, X-*, ...) by name. The service keeps
+	// this order for application headers, places a browser's own headers where its
+	// fingerprint profile does, sends headers not listed after those listed, and ignores
+	// names not in Header. At most 64 names: the service refuses a longer list.
+	HeaderOrder []string
 	// Body is sent to the target as is; nil or empty sends none.
 	Body []byte
 	// Country is a two-letter country code for the exit, sent lower-cased; it takes
@@ -46,12 +57,13 @@ var (
 
 // wireRequest is the JSON body of POST /request; field order is the wire order.
 type wireRequest struct {
-	URL      string      `json:"url"`
-	Method   string      `json:"method"`
-	Headers  http.Header `json:"headers"`
-	Body     []byte      `json:"body,omitempty"`
-	Country  string      `json:"country,omitempty"`
-	Redirect string      `json:"redirect,omitempty"`
+	URL         string      `json:"url"`
+	Method      string      `json:"method"`
+	Headers     http.Header `json:"headers"`
+	HeaderOrder []string    `json:"headerOrder,omitempty"`
+	Body        []byte      `json:"body,omitempty"`
+	Country     string      `json:"country,omitempty"`
+	Redirect    string      `json:"redirect,omitempty"`
 }
 
 // Fetch asks the service for target and returns the target's answer as a Page,
@@ -83,8 +95,10 @@ func (c *Client) Fetch(ctx context.Context, target string, opts *FetchOptions) (
 
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	var last *Error
 	for attempt := 0; ; attempt++ {
-		page, err := c.send(ctx, payload, retryID(requestID, attempt), opts.SessionID)
+		page, err := c.send(ctx, payload, retryID(requestID, attempt), opts.SessionID, attempt == 0, last)
+		last = err
 		if err == nil {
 			return page, nil
 		}
@@ -97,8 +111,27 @@ func (c *Client) Fetch(ctx context.Context, target string, opts *FetchOptions) (
 	}
 }
 
-// send makes one attempt of a Fetch.
-func (c *Client) send(ctx context.Context, payload []byte, requestID, sessionID string) (*Page, *Error) {
+// send makes one send of a Fetch: through the router nodes when routing applies,
+// else by hostname. previous is the error of the send before, if any.
+func (c *Client) send(ctx context.Context, payload []byte, requestID, sessionID string, first bool, previous *Error) (*Page, *Error) {
+	attempt := func(ip string) (*answer, *Error) { return c.attempt(ctx, payload, requestID, sessionID, ip) }
+	var a *answer
+	var err *Error
+	if c.route == nil {
+		a, err = attempt("")
+	} else {
+		deadline, _ := ctx.Deadline() // Fetch always sets one
+		a, err = c.route.send(ctx, routeCall{sessionID, deadline, first, previous, requestID}, attempt)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return c.readAnswer(a, requestID)
+}
+
+// attempt sends the request once, to the router node ip, or by hostname when ip is
+// empty, and reads the whole answer. A transport error carries how it failed.
+func (c *Client) attempt(ctx context.Context, payload []byte, requestID, sessionID, ip string) (*answer, *Error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/request", bytes.NewReader(payload))
 	if err != nil {
 		return nil, &Error{Kind: KindConfiguration, Message: "invalid base URL: " + err.Error()}
@@ -114,16 +147,126 @@ func (c *Client) send(ctx context.Context, payload []byte, requestID, sessionID 
 		req.Header.Set("X-DD-Session-Id", sessionID)
 	}
 
-	resp, err := c.httpClient.Do(req)
+	a, connected, err := c.exchange(req, ip, c.connectTimeout)
 	if err != nil {
-		return nil, transportError(err, 0, requestID)
+		status := 0
+		if a != nil {
+			status = a.resp.StatusCode
+		}
+		e := transportError(err, status, requestID)
+		switch {
+		case errors.Is(ctx.Err(), context.DeadlineExceeded):
+			e.failure = failureTimeout
+		case ctx.Err() != nil: // cancelled: says nothing about the node
+		case connected:
+			e.failure = failureReset
+		default:
+			e.failure = failureConnect
+		}
+		return nil, e
 	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, transportError(err, resp.StatusCode, requestID)
-	}
+	return a, nil
+}
 
+// errNotConnected is the cause of a send whose connection was not made in time.
+var errNotConnected = errors.New("not connected")
+
+// exchange sends req, to the router node ip or by hostname when ip is empty, and
+// reads the whole answer. It fails when no connection is made, TLS included,
+// within limit, on a transport that reports its connections (net/http's own; a
+// RoundTripper of the caller's keeps its own limits). connected reports whether one
+// was made: a failure after that may have reached the service. a is set when an
+// answer began.
+func (c *Client) exchange(req *http.Request, ip string, limit time.Duration) (a *answer, connected bool, err error) {
+	ctx, cancel := context.WithCancelCause(req.Context())
+	defer cancel(nil)
+	var made atomic.Bool
+	hc := c.httpClient
+	if ip != "" {
+		hc = c.nodeClients.get(ip)
+	}
+	rt := hc.Transport
+	if rt == nil {
+		rt = http.DefaultTransport
+	}
+	if _, ok := rt.(*http.Transport); ok {
+		// Also counts a wait for a free connection under the transport's MaxConnsPerHost.
+		timer := time.AfterFunc(limit, func() {
+			if !made.Load() {
+				cancel(fmt.Errorf("%w within %v", errNotConnected, limit))
+			}
+		})
+		defer timer.Stop()
+	}
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { made.Store(true) }})
+	resp, err := hc.Do(req.WithContext(ctx))
+	if err == nil {
+		defer resp.Body.Close()
+		a = &answer{resp: resp}
+		if a.body, err = io.ReadAll(resp.Body); err == nil {
+			return a, true, nil
+		}
+	}
+	if cause := context.Cause(ctx); errors.Is(cause, errNotConnected) {
+		err = cause
+	}
+	return a, made.Load(), err
+}
+
+// nodeClients holds one HTTP client per router node, each on a clone of the
+// client's transport whose dialer connects to the node's IP. The request keeps the
+// base URL, so SNI, the certificate check and Host stay the base host's, and a
+// pooled connection to one node is never used for a send meant for another.
+type nodeClients struct {
+	base      *http.Client
+	transport *http.Transport
+	// limit bounds each connect and TLS handshake to a node, also once the request
+	// that started it has given up: net/http goes on dialling without it.
+	limit time.Duration
+
+	mu      sync.Mutex
+	clients map[string]*http.Client
+}
+
+// get returns ip's client. There is one per IP ever routed to (64 per /nodes
+// answer at most); none is dropped when an IP leaves the set.
+func (n *nodeClients) get(ip string) *http.Client {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if hc, ok := n.clients[ip]; ok {
+		return hc
+	}
+	t := n.transport.Clone()
+	t.Proxy = nil // routing applies only without a proxy
+	if t.TLSHandshakeTimeout == 0 || t.TLSHandshakeTimeout > n.limit {
+		t.TLSHandshakeTimeout = n.limit
+	}
+	dial := t.DialContext
+	//lint:ignore SA1019 a transport set up with the old Dial keeps using it
+	if legacy := t.Dial; dial == nil && legacy != nil {
+		dial = func(_ context.Context, network, addr string) (net.Conn, error) { return legacy(network, addr) }
+	}
+	if dial == nil {
+		dial = (&net.Dialer{}).DialContext
+	}
+	t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		_, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, err
+		}
+		ctx, cancel := context.WithTimeout(ctx, n.limit)
+		defer cancel()
+		return dial(ctx, network, net.JoinHostPort(ip, port))
+	}
+	hc := *n.base
+	hc.Transport = t
+	n.clients[ip] = &hc
+	return &hc
+}
+
+// readAnswer turns the service's answer into a Page or an *Error.
+func (c *Client) readAnswer(a *answer, requestID string) (*Page, *Error) {
+	resp, body := a.resp, a.body
 	switch resp.Header.Get("X-DD-Answered-By") {
 	case "target":
 		return newPage(resp, body), nil
@@ -175,6 +318,9 @@ func validPort(p string) bool {
 	return err == nil && len(p) <= 5 && p[0] >= '0' && p[0] <= '9' && n >= 1 && n <= 65535
 }
 
+// maxHeaderOrder is the longest headerOrder the service accepts.
+const maxHeaderOrder = 64
+
 func buildRequest(target string, opts *FetchOptions) (*wireRequest, error) {
 	if !httpURL(target) {
 		return nil, validationError("url must be an absolute http or https URL, got %q", target)
@@ -195,6 +341,21 @@ func buildRequest(target string, opts *FetchOptions) (*wireRequest, error) {
 	if headers == nil {
 		headers = http.Header{}
 	}
+	// The service answers 400 to a headerOrder of more than 64 names.
+	if len(opts.HeaderOrder) > maxHeaderOrder {
+		return nil, validationError("HeaderOrder supports at most %d names, got %d", maxHeaderOrder, len(opts.HeaderOrder))
+	}
+	seen := make(map[string]bool, len(opts.HeaderOrder))
+	for _, name := range opts.HeaderOrder {
+		if !headerNamePattern.MatchString(name) {
+			return nil, validationError("invalid header name %q in HeaderOrder", name)
+		}
+		lower := strings.ToLower(name)
+		if seen[lower] {
+			return nil, validationError("header name %q appears twice in HeaderOrder", name)
+		}
+		seen[lower] = true
+	}
 	if opts.SessionID != "" && !idPattern.MatchString(opts.SessionID) {
 		return nil, validationError("session id must be 1-128 characters of [A-Za-z0-9._-], got %q", opts.SessionID)
 	}
@@ -211,7 +372,7 @@ func buildRequest(target string, opts *FetchOptions) (*wireRequest, error) {
 	if method == "" {
 		method = http.MethodGet
 	}
-	wire := &wireRequest{URL: target, Method: method, Headers: headers, Body: opts.Body, Country: strings.ToLower(opts.Country)}
+	wire := &wireRequest{URL: target, Method: method, Headers: headers, HeaderOrder: opts.HeaderOrder, Body: opts.Body, Country: strings.ToLower(opts.Country)}
 	if opts.Redirect == "manual" {
 		wire.Redirect = "manual"
 	}
@@ -249,6 +410,7 @@ func (c *Client) serviceError(resp *http.Response, body []byte) *Error {
 		RequestID:  requestID,
 		RetryAfter: retryAfter,
 		retryNow:   retryNow,
+		rotated:    resp.Header.Get("X-DD-Session-State") == "rotated",
 	}
 }
 

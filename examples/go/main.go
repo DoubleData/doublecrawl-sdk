@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -109,6 +110,44 @@ func checks() []check {
 		}},
 		{"country is accepted", func(ctx context.Context, c *doublecrawl.Client) error {
 			page, err := c.Fetch(ctx, "https://example.com/", &doublecrawl.FetchOptions{Country: "DE"})
+			if err != nil {
+				return err
+			}
+			return page.CheckOutcome()
+		}},
+		{"router nodes: an unreachable node is passed over", func(ctx context.Context, _ *doublecrawl.Client) error {
+			ips, err := net.DefaultResolver.LookupHost(ctx, "api.doublecrawl.com")
+			if err != nil {
+				return err
+			}
+			// 192.0.2.1 is a documentation address that never answers; 100 s leaves room to move on after its 5 s.
+			nodes := []string{"192.0.2.1"}
+			for _, ip := range ips {
+				if parsed := net.ParseIP(ip); parsed != nil && parsed.To4() != nil {
+					nodes = append(nodes, ip)
+				}
+			}
+			c, err := doublecrawl.New(doublecrawl.WithNodes(nodes...), doublecrawl.WithTimeout(100*time.Second))
+			if err != nil {
+				return err
+			}
+			for _, sid := range []string{"", "sdk-verify-go-nodes-" + randomHex(4)} {
+				page, err := c.Fetch(ctx, "https://example.com/", &doublecrawl.FetchOptions{SessionID: sid})
+				if err != nil {
+					return err
+				}
+				if err := page.CheckOutcome(); err != nil {
+					return err
+				}
+			}
+			return nil
+		}},
+		{"router nodes off", func(ctx context.Context, _ *doublecrawl.Client) error {
+			c, err := doublecrawl.New(doublecrawl.WithNodes())
+			if err != nil {
+				return err
+			}
+			page, err := c.Fetch(ctx, "https://example.com/", nil)
 			if err != nil {
 				return err
 			}

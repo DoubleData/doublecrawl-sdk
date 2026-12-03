@@ -72,7 +72,9 @@ def test_contract_replay(case: dict[str, Any], fetch: Fetch) -> None:
 
     if body and request_id and valid_session and case["request"]["token"]:
         got = recorder.requests[0]
-        assert json.loads(got.content) == body
+        # The fixtures predate headerOrder: the SDK adds it in the order the headers were given.
+        order = {"headerOrder": list(body["headers"])} if body["headers"] else {}
+        assert json.loads(got.content) == {**body, **order}
         assert got.headers["X-DD-Request-Id"] == request_id
         assert got.headers.get("X-DD-Session-Id") == session_id
         assert got.headers["Authorization"] == f"Bearer {KEY}"

@@ -38,6 +38,7 @@ runtime dependencies.
 - [Retries](#retries)
 - [Timeouts and cancellation](#timeouts-and-cancellation)
 - [Sessions](#sessions)
+- [Router nodes](#router-nodes)
 - [Billing](#billing)
 - [Development](#development)
 
@@ -103,12 +104,13 @@ console.log(`${balance.total} credits left`);
 | `timeoutMs` | | `95000` | Timeout of a whole `fetch` call, retries included; from `90000` to `2147483647` |
 | `billingTimeoutMs` | | `30000` | Timeout of a whole billing call, retries included; greater than `0`, at most `2147483647` |
 | `maxRetries` | | `1` | How many times a failed call may be retried |
+| `nodes` | | | IPv4 addresses of the router nodes `fetch` uses instead of finding them; `[]` sends by hostname. See [Router nodes](#router-nodes) |
 
 An option wins over its environment variable. A key option must be a string or `null` (not set); keys are trimmed
 of surrounding whitespace, and a blank key counts as not set. The constructor checks the other options and throws
 `ConfigurationError` for an invalid one: a base URL must be an absolute `http://` or `https://` URL with a host, a
 port from 1 to 65535 if it has one, no query or fragment, and no whitespace or control characters; the timeouts
-must be finite numbers. A missing key is not an error when you construct the client: the first call that needs it
+must be finite numbers; `nodes` must be a list of IPv4 addresses such as `'192.0.2.1'`. A missing key is not an error when you construct the client: the first call that needs it
 rejects with `ConfigurationError`, so a fetch-only program needs no billing key. That call also rejects with
 `ConfigurationError` when the key holds a control character; the message never shows the key.
 
@@ -125,7 +127,7 @@ authority are checked; the path, query and fragment are sent exactly as you wrot
 | Option | Type | Default | Purpose |
 | --- | --- | --- | --- |
 | `method` | `string` | `'GET'` | HTTP method for the target, sent upper-cased |
-| `headers` | object, `Headers`, `Map` or `[name, value][]` | none | Headers for the target. In an object, an array value sends the header once per item |
+| `headers` | object, `Headers`, `Map` or `[name, value][]` | none | Headers for the target. In an object, an array value sends the header once per item. Their order is sent too (a `Headers` sorts its names); only the first 64 names are sent as the order (the service's limit), and the service places the rest after them |
 | `body` | `string \| ArrayBuffer \| ArrayBufferView` | none | Body for the target; a string is sent as UTF-8 |
 | `country` | `string` | none | Two-letter country code to fetch from, such as `'DE'` (see below) |
 | `sessionId` | `string` | none | Send calls from one exit address, see [Sessions](#sessions) |
@@ -202,9 +204,10 @@ and `instanceof` fails across them; compare `err.name` instead.
 | Class | When |
 | --- | --- |
 | `ValidationError` | An argument of a call (URL, headers, body, ids, country, redirect, a per-call `timeoutMs`) was rejected; nothing was sent |
-| `ConfigurationError` | A client option is invalid (`timeoutMs`, `billingTimeoutMs`, `maxRetries`, `baseUrl`, `billingBaseUrl`; thrown by the constructor), or a key is missing or holds a control character when a call needs it |
+| `ConfigurationError` | A client option is invalid (`timeoutMs`, `billingTimeoutMs`, `maxRetries`, `baseUrl`, `billingBaseUrl`, `nodes`; thrown by the constructor), or a key is missing or holds a control character when a call needs it |
 | `APIConnectionError` | The service could not be reached, something other than the service answered, or a billing answer had an unexpected shape (`status` is set for the last two) |
 | `APITimeoutError` | The call's timeout passed (extends `APIConnectionError`) |
+| `APIUnavailableError` | No router node was usable; `cause` is the last node's error, if any (extends `APIConnectionError`) |
 | `AbsentError`, `RefusedError` | Thrown by `page.raiseForOutcome()`; `err.page` is the page |
 | `APIError` | The service answered with an error. Base of the classes below |
 | `BadRequestError` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried |
@@ -246,16 +249,23 @@ The SDK retries a failed call at most `maxRetries` times (default `1`), only in 
 after the wait, and only on:
 
 - a refused connection, for any method;
-- a connection that broke off or gave no answer, a 5xx from something other than the service, or a
-  `500 internal_error`, for `GET` and `HEAD` only;
+- no usable router node (`APIUnavailableError`), as its last node's error would be, and for any method when no
+  node was tried;
+- a connection that broke off or gave no answer, a 5xx from something other than the service, or a `500`
+  from the service, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
+
+An error answer whose `X-DD-Session-State` is `rotated` is never retried: the session now has a new identity,
+and whether to go on under it is yours to decide.
 
 With the default 95-second timeout, a retry fits only when the first attempt failed within about 4 seconds;
 a later failure is returned as an error. A `GET` or `HEAD` whose answer was lost may still have reached the
 target.
 
-A retry carries the request id with `.r1`, `.r2`… appended. Everything else is returned or thrown as is, with
-`retryAfterMs` set when the service advises a wait, so you decide when to ask again.
+A rejected certificate is never retried, also when it made every router node unusable and the call rejects
+with `APIUnavailableError` with it as `cause`. A retry carries the request id with `.r1`, `.r2`… appended.
+Everything else is returned or thrown as is, with `retryAfterMs` set when the service advises a wait, so you
+decide when to ask again.
 
 **Billing calls** retry `429` and `503`, waiting the `Retry-After` the service sends (at most 30 seconds), or,
 when it sends none that is usable, 1 s, 2 s, 4 s and so on, never more than 30 s per wait. When the wait would
@@ -303,6 +313,48 @@ console.log(first.sessionState, second.sessionState); // new continued
 when the session moved to a new exit address: drop cookies and tokens tied to the old address, and sign in again
 if the site needs it. DoubleCrawl does not store cookies; send them in the headers of each call. Send a session's
 first call alone and wait for its answer; later calls can run in parallel. A session expires after 60 to 900 seconds idle, or 60 minutes after it began; the next call then reports `new`.
+
+## Router nodes
+
+The fetch API runs on several router nodes behind `api.doublecrawl.com`. `fetch` connects to them by address
+itself, instead of leaving the choice to the system's resolver:
+
+- **Finding them.** The first call reads the hostname's IPv4 addresses (A records) from DNS, waiting at most 5
+  seconds; after that the SDK asks a node for the current list every 30 seconds, every 5 seconds while a node
+  is left out or a call waits. A call starts the refresh and does not wait for it. An address leaves the list
+  after three answers without it. While no address is known, calls go by hostname.
+- **Sessions.** Calls with the same `sessionId` go to the same node while it is usable; calls without one are
+  spread at random. A session also works on another node, so a move is not an error; the same node only lets the
+  service reuse what it holds for the session.
+- **Failures.** A node whose connection is refused, not made within 5 seconds (TLS handshake included), or
+  fails the TLS handshake is left out for 5 seconds, then 10, 20 and 60 while it keeps failing, and the call
+  moves on to the next node with the same request id: the first node never saw it. A connection that drops
+  after the request was sent, or a call that runs out of time, is not moved to another node, because the node
+  may have acted on it; it goes through the [retry rules](#retries). A move needs at least 90 seconds of the
+  call's timeout left: after a connect that took the full 5 seconds, the default 95-second timeout leaves
+  less, and the call rejects with `APIUnavailableError`; a `timeoutMs` of 100000 leaves room to move on.
+- **No usable node.** The call waits for one, at most 10 seconds and never so long that less than 90 seconds of
+  its timeout would be left (with the default 95-second timeout, about 5 seconds), then rejects with
+  `APIUnavailableError`, whose `cause` is the last node's error.
+
+The certificate is always checked against the base URL's host (its IP address when the base URL has one),
+never against a node's address, and `Host` is that host. The list of nodes, their health and the waiting calls
+belong to one client: create one client and reuse it. TLS options set on `https.globalAgent` (such as `ca`) do
+not apply to routed calls; pass `nodes: []` to keep them.
+
+Routing applies when `baseUrl` is `https` with a hostname (not an IP address or `localhost`). Calls go by
+hostname instead when Node.js sends them through a proxy (`NODE_USE_ENV_PROXY=1` or `--use-env-proxy` with
+`HTTPS_PROXY` set; hosts that `NO_PROXY` excludes too) or when `https.globalAgent` was replaced by another agent.
+The `nodes` option overrides the default:
+
+```js
+// Only these nodes, never refreshed; also with an http:// baseUrl.
+const pinned = new DoubleCrawl({ nodes: ['192.0.2.10', '192.0.2.11'] });
+// By hostname, as without routing.
+const plain = new DoubleCrawl({ nodes: [] });
+```
+
+A proxy wins over `nodes`. Billing calls always go by hostname.
 
 ## Billing
 

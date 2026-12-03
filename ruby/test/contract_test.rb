@@ -70,7 +70,10 @@ class ContractTest < Minitest::Test
   end
 
   def assert_request_side(request, session_id)
-    assert_equal JSON.parse(request["body"]), sent_json
+    # The fixtures predate headerOrder: the SDK adds it in the order the headers were given.
+    expected = JSON.parse(request["body"])
+    expected["headerOrder"] = expected["headers"].keys unless expected["headers"].empty?
+    assert_equal expected, sent_json
     assert_equal request["headers"]["X-DD-Request-Id"], @sent.headers["X-Dd-Request-Id"]
     if session_id
       assert_equal session_id, @sent.headers["X-Dd-Session-Id"]

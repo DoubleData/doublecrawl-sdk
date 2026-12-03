@@ -55,6 +55,7 @@ library only.
 - [Retries](#retries)
 - [Timeouts and cancellation](#timeouts-and-cancellation)
 - [Sessions](#sessions)
+- [Router nodes](#router-nodes)
 - [Billing](#billing)
 
 ## Install
@@ -137,13 +138,15 @@ concurrent use; create one and share it.
 | `WithBillingTimeout(d)` | | `30 * time.Second` | Timeout of a whole billing call, retries included; any positive duration |
 | `WithMaxRetries(n)` | | `1` | How many times a failed call may be retried; `0` turns retries off |
 | `WithHTTPClient(hc)` | | a plain `*http.Client` | HTTP client for every call, for your own transport, proxy or TLS settings |
+| `WithNodes(ips...)` | | | IPv4 addresses of the router nodes `Fetch` uses instead of finding them; `WithNodes()` sends by hostname. See [Router nodes](#router-nodes) |
 
 An option wins over its environment variable. Keys are used without surrounding whitespace, and an empty key
 counts as not given. A missing key is not an error when you create the client: the first call that needs it
 returns a `KindConfiguration` error, so a fetch-only program needs no billing key. `New` returns a
 `KindConfiguration` error for an invalid option: a base URL that is not an absolute `http` or `https` URL or
 that has a query or fragment, a timeout under 90 s, a billing timeout that is not positive, a negative retry
-count, or a key with a control character (the error never shows the key).
+count, a key with a control character (the error never shows the key), or a `WithNodes` address that is not an
+IPv4 address such as `"192.0.2.1"`.
 
 With `WithHTTPClient`, the SDK never follows redirects from the service, whatever the `CheckRedirect` of your
 client says (a redirect from the target is part of the page), and ignores the client's `Timeout`:
@@ -163,6 +166,7 @@ non-ASCII characters and stray `%` signs pass. The fields of `FetchOptions`, all
 | --- | --- | --- | --- |
 | `Method` | `string` | `"GET"` | HTTP method for the target, sent upper-cased |
 | `Header` | `http.Header` | none | Headers for the target; every value of a name is sent, in order |
+| `HeaderOrder` | `[]string` | none | Header names in the order to send them, each once, at most 64; without it the service sorts your application headers by name |
 | `Body` | `[]byte` | none | Body for the target, sent byte for byte |
 | `Country` | `string` | none | Two-letter country code to fetch from, such as `"DE"` (see below) |
 | `SessionID` | `string` | none | Send calls from one exit address, see [Sessions](#sessions) |
@@ -232,9 +236,10 @@ its `Kind` after `errors.As`:
 | Kind | Sentinel | When |
 | --- | --- | --- |
 | `KindValidation` | `ErrValidation` | An argument of a call was rejected locally; nothing was sent |
-| `KindConfiguration` | `ErrConfiguration` | A key is missing (returned by the call that needs it), or a client option is invalid (returned by `New`) |
+| `KindConfiguration` | `ErrConfiguration` | A key is missing (returned by the call that needs it), or a client option is invalid (returned by `New`), `WithNodes` included |
 | `KindConnection` | `ErrConnection` | The service could not be reached, something other than the service answered (`Status` is set then), or the Billing API answered with a body the SDK cannot read |
 | `KindTimeout` | `ErrTimeout` | The call's timeout passed; also matches `ErrConnection` |
+| `KindUnavailable` | `ErrUnavailable` | No router node was usable; `errors.Unwrap` gives the last node's error, if any; also matches `ErrConnection` |
 | `KindAbsent`, `KindRefused` | `ErrAbsent`, `ErrRefused` | Returned by `page.CheckOutcome()`; `Page` is the page |
 | `KindBadRequest` | `ErrBadRequest` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried |
 | `KindAuthentication` | `ErrAuthentication` | 401: the key is unknown or revoked |
@@ -276,17 +281,23 @@ The SDK retries a failed call at most `WithMaxRetries` times (default `1`), only
 after the wait, and only on:
 
 - a refused connection, for any method;
-- a connection that broke off or gave no answer, a 5xx from something other than the service, or a
-  `500 internal_error`, for `GET` and `HEAD` only;
+- no usable router node (`KindUnavailable`) when the last node's error would be retried by these rules, or when
+  no node was tried;
+- a connection that broke off or gave no answer, a 5xx from something other than the service, or a `500`
+  from the service, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
+
+An error answer whose `X-DD-Session-State` is `rotated` is never retried: the session now has a new identity,
+and whether to go on under it is yours to decide.
 
 With the default 95-second timeout, a retry fits only when the first attempt failed within about 4 seconds;
 a later failure is returned as an error. A `GET` or `HEAD` whose answer was lost may still have reached the
 target.
 
 A setup error (a certificate the client rejects, or a server that does not speak TLS on an `https` base URL)
-is never retried. A retry carries the request id with `.r1`, `.r2`… appended. Everything else is returned as
-is, with `RetryAfter` set when the service advises a wait, so you decide when to ask again. Advice that is
+is never retried, also when it made every router node unusable and the call returns `KindUnavailable` with it
+under `errors.Unwrap`. A retry carries the request id with `.r1`, `.r2`… appended. Everything else is returned
+as is, with `RetryAfter` set when the service advises a wait, so you decide when to ask again. Advice that is
 negative, not a whole number, or too large is ignored, as if none were given.
 
 **Billing calls** retry `429` and `503`, waiting the `Retry-After` the service sends (at most 30 seconds), or
@@ -332,6 +343,52 @@ fmt.Println(first.SessionState, second.SessionState) // new continued
 when the session moved to a new exit address: drop cookies and tokens tied to the old address, and sign in again
 if the site needs it. DoubleCrawl does not store cookies; send them in the headers of each call. Send a session's
 first call alone and wait for its answer; later calls can run in parallel. A session expires after 60 to 900 seconds idle, or 60 minutes after it began; the next call then reports `new`.
+
+## Router nodes
+
+The fetch API runs on several router nodes behind `api.doublecrawl.com`. `Fetch` connects to them by address
+itself, instead of leaving the choice to the system's resolver:
+
+- **Finding them.** The first call reads the hostname's IPv4 addresses through the system resolver (the hosts
+  file included), waiting at most 5 seconds; after that the SDK asks a node for the current list every 30
+  seconds, every 5 seconds while a node is left out or a call waits. A call starts the refresh in a goroutine
+  and does not wait for it. An address leaves the list after three answers without it. While no address is
+  known, calls go by hostname.
+- **Sessions.** Calls with the same `SessionID` go to the same node while it is usable; calls without one are
+  spread at random. A session also works on another node, so a move is not an error; the same node only lets the
+  service reuse what it holds for the session.
+- **Failures.** A node whose connection is refused, not made within 5 seconds (TLS handshake included), or
+  fails the TLS handshake is left out for 5 seconds, then 10, 20 and 60 while it keeps failing, and the call
+  moves on to the next node with the same request id: the first node never saw it. A connection that drops
+  after the request was sent, or a call that runs out of time, is not moved to another node, because the node
+  may have acted on it; it goes through the [retry rules](#retries). A move needs at least 90 seconds of the
+  call's timeout left: after a connect that took the full 5 seconds, the default 95-second timeout leaves
+  less, and the call returns a `KindUnavailable` error; a `WithTimeout(100 * time.Second)` leaves room to move
+  on.
+- **No usable node.** The call waits for one, at most 10 seconds and never so long that less than 90 seconds of
+  its timeout would be left (with the default 95-second timeout, about 5 seconds), then returns a
+  `KindUnavailable` error, whose `errors.Unwrap` is the last node's error.
+
+The certificate is always checked against the base URL's host, and `Host` is that host. The list of nodes,
+their health and the waiting calls belong to one `*Client`: create one client and share it.
+
+Routing applies when the base URL is `https` with a hostname (not an IP address or `localhost`). A connection
+that is not made within 5 seconds fails also when a call goes by hostname, unless the client's `Transport`
+(`http.DefaultTransport` when it has none) is not an `*http.Transport`: that one keeps its own limits. Calls
+go by hostname instead when the client's transport sends the base URL through a proxy (its `Proxy` function,
+by default `http.ProxyFromEnvironment`, returns one when `New` runs), or when `WithHTTPClient` gives a client
+whose `Transport` is not an `*http.Transport` or one that dials TLS itself (`DialTLSContext`). An
+`*http.Transport` of yours keeps routing: the SDK uses a copy of it per node, with your dialer, settings and
+TLS configuration. `WithNodes` overrides the default:
+
+```go
+// Only these nodes, never refreshed; also with an http:// base URL.
+pinned, err := doublecrawl.New(doublecrawl.WithNodes("192.0.2.10", "192.0.2.11"))
+// By hostname, as without routing.
+plain, err := doublecrawl.New(doublecrawl.WithNodes())
+```
+
+A proxy wins over `WithNodes`. Billing calls always go by hostname.
 
 ## Billing
 

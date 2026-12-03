@@ -8,6 +8,7 @@ import json
 import math
 import re
 import secrets
+import ssl
 import zlib
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -20,9 +21,9 @@ from ._errors import (
     APIConnectionError,
     APIError,
     APITimeoutError,
+    APIUnavailableError,
     ConfigurationError,
     DoubleCrawlError,
-    ServerError,
     TargetUnreachedError,
     ValidationError,
     api_error,
@@ -85,7 +86,12 @@ def build_request(
     if not _is_number(timeout) or timeout < FETCH_TIMEOUT_FLOOR:
         raise ValidationError(TIMEOUT_TOO_SHORT)
 
-    payload: dict[str, Any] = {"url": url, "method": method.upper(), "headers": _headers(headers)}
+    grouped = _headers(headers)
+    payload: dict[str, Any] = {"url": url, "method": (method or "GET").upper(), "headers": grouped}
+    if grouped:
+        # The order the caller gave its headers in, kept by the service for application headers.
+        # The router takes at most 64 names (maxHeaderOrderEntries) and places unlisted ones after.
+        payload["headerOrder"] = list(grouped)[:64]
     if body is not None:
         raw = body.encode() if isinstance(body, str) else body
         payload["body"] = base64.b64encode(raw).decode("ascii")
@@ -120,38 +126,62 @@ def parse_answer(status: int, headers: httpx.Headers, body: bytes) -> Page:
 
 
 def settle(
-    method: str, answer: Answer | httpx.TransportError, timeout: float
+    method: str, answer: Answer | httpx.TransportError | APIUnavailableError, timeout: float
 ) -> tuple[Page | DoubleCrawlError, bool]:
     """Turns one attempt into its page or error, and says whether to retry it at once.
 
     `method` is the target's: what is not known to be unanswered is retried only for GET and
-    HEAD. Whether time remains for a retry is the caller's to judge.
+    HEAD. A rejected certificate is never retried. No usable router node is retried as its last
+    node's error would be, and as a refused connection when no node was tried. Whether time
+    remains for a retry is the caller's to judge.
     """
     safe = method in ("GET", "HEAD")
+    if isinstance(answer, APIUnavailableError):
+        cause = answer.__cause__
+        if isinstance(cause, httpx.TransportError):
+            return answer, settle(method, cause, timeout)[1]
+        return answer, True
     if isinstance(answer, httpx.TransportError):
         error = transport_error(answer, timeout)
         if isinstance(answer, httpx.ConnectError):
-            return error, True
+            return error, not _certificate_rejected(answer)
+        if isinstance(answer, httpx.ConnectTimeout):
+            return error, safe
         return error, safe and isinstance(answer, (httpx.NetworkError, httpx.RemoteProtocolError))
     status, headers, body = answer
     try:
         return parse_answer(status, headers, body), False
-    except TargetUnreachedError as err:
-        # Only the service's own "0" means another route has room now; Retry-After: 0 does not.
-        return err, parse_int(headers.get("X-DD-Retry-After-Ms")) == 0
-    except ServerError as err:
-        return err, safe and status == 500 and err.code == "internal_error"
+    except APIError as err:
+        if headers.get("X-DD-Session-State") == "rotated":
+            # The session's identity was replaced: sending again would act under a new one.
+            return err, False
+        if isinstance(err, TargetUnreachedError):
+            # Only the service's own "0" means another route has room now; Retry-After: 0 does not.
+            return err, parse_int(headers.get("X-DD-Retry-After-Ms")) == 0
+        # Any 500 of the service is an internal error, whatever its code.
+        return err, safe and status == 500
     except APIConnectionError as err:
         return err, safe and status >= 500
     except DoubleCrawlError as err:
         return err, False
 
 
+def _certificate_rejected(exc: BaseException) -> bool:
+    """Whether the TLS certificate was rejected: a setup error, not a passing one."""
+    seen: BaseException | None = exc
+    while seen is not None:
+        if isinstance(seen, ssl.SSLCertVerificationError):
+            return True
+        seen = seen.__cause__ or seen.__context__
+    return False
+
+
 def transport_error(exc: httpx.TransportError, timeout: float) -> APIConnectionError:
-    """The SDK error for a failure to get an answer within `timeout` seconds."""
+    """The SDK error for a failure to get an answer within `timeout` seconds. Not connecting in
+    time is a connection error: the connect has its own limit, shorter than the call's."""
     error = (
         APITimeoutError(f"no answer from the service within {timeout:g} s")
-        if isinstance(exc, httpx.TimeoutException)
+        if isinstance(exc, httpx.TimeoutException) and not isinstance(exc, httpx.ConnectTimeout)
         else APIConnectionError(f"could not reach the service: {exc}")
     )
     error.__cause__ = exc
@@ -296,7 +326,7 @@ def _router_error(status: int, headers: httpx.Headers, body: bytes) -> APIError:
     if not isinstance(data, dict):
         data = {}
     code = data.get("code")
-    if not isinstance(code, str):
+    if not isinstance(code, str) or not code:
         code = "unknown"
     error = data.get("error")
     body_id = data.get("requestId")

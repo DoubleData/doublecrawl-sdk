@@ -33,16 +33,20 @@ module DoubleCrawl
     # @param timeout [Numeric] seconds a whole fetch call may take, retries included; at least 90
     # @param max_retries [Integer] 0 or more: how often a failed call is retried. For fetch only these failures are, and
     #   only while at least 90 s of the timeout remain after a 1 s pause: connection refused; for GET and HEAD
-    #   also a reset connection, a 5xx without X-DD-Answered-By, or +500 internal_error+; +502 target_unreached+
-    #   with +X-DD-Retry-After-Ms: 0+. Any other failure carries +retry_after_ms+ instead. See {Billing} for
-    #   its retries.
+    #   also a reset connection, a 5xx without X-DD-Answered-By, or the service's own 500; +502 target_unreached+
+    #   with +X-DD-Retry-After-Ms: 0+. Never an answer whose +X-DD-Session-State+ is +rotated+. Any other failure
+    #   carries +retry_after_ms+ instead. See {Billing} for its retries.
     # @param billing_timeout [Numeric] seconds a whole Billing call may take, retries included; above 0
+    # @param nodes [Array<String>, nil] IPv4 addresses of the router nodes +fetch+ uses instead of finding them;
+    #   +[]+ sends by hostname. See the README's "Router nodes"
     # @raise [ConfigurationError] when an option is out of range or not of its type, a base URL is not an
-    #   absolute http or https URL, or a key holds whitespace or control characters
+    #   absolute http or https URL, a key holds whitespace or control characters, or +nodes+ is not an Array of
+    #   IPv4 addresses
     def initialize(api_key: nil, billing_key: nil, base_url: DEFAULT_BASE_URL,
-      billing_base_url: Billing::DEFAULT_BASE_URL, timeout: 95, max_retries: 1, billing_timeout: 30)
+      billing_base_url: Billing::DEFAULT_BASE_URL, timeout: 95, max_retries: 1, billing_timeout: 30, nodes: nil)
       @base_url = base_uri(base_url, "base_url")
       @request_uri = URI("#{@base_url}/request")
+      misconfigured("nodes must be an Array of IPv4 addresses such as \"192.0.2.10\"") unless nodes.nil? || ipv4_list?(nodes)
       billing_base_url = base_uri(billing_base_url, "billing_base_url")
       misconfigured(TIMEOUT_RULE) unless timeout?(timeout)
       misconfigured("billing_timeout must be a finite number above 0") unless billing_timeout.is_a?(Numeric) && billing_timeout.finite? && billing_timeout.positive?
@@ -53,6 +57,7 @@ module DoubleCrawl
       @max_retries = max_retries
       @billing = Billing.new(key: key(billing_key, "billing_key", "DOUBLECRAWL_BILLING_KEY"), base_url: billing_base_url,
         timeout: billing_timeout, max_retries: max_retries)
+      @route = route(nodes)
     end
 
     # @return [Billing] the account's balance, usage, invoices, keys and agents
@@ -62,9 +67,9 @@ module DoubleCrawl
     #
     # @param url [String] absolute http or https URL, sent exactly as given (non-ASCII allowed; whitespace and
     #   control characters not)
-    # @param method [String] HTTP method, sent upper-cased
+    # @param method [String] HTTP method, sent upper-cased; empty means GET
     # @param headers [Hash{String => String, Array<String>}, nil] headers for the target; an array sends each
-    #   value in order
+    #   value in order, and the order of the names is sent too
     # @param body [String, nil] request body; a non-binary string is sent as UTF-8
     # @param country [String, nil] two-letter country code; sent, takes effect when the service honours it
     # @param session_id [String, nil] runs the request in this session
@@ -80,6 +85,7 @@ module DoubleCrawl
       request_id: nil, timeout: nil)
       headers ||= {}
       validate(url, method, headers, body, country, session_id, redirect, request_id, timeout)
+      method = "GET" if method.empty?
       raise ConfigurationError, "no API key: pass api_key: or set DOUBLECRAWL_API_KEY" unless @api_key
 
       payload = payload(url, method, headers, body, country, redirect)
@@ -87,8 +93,10 @@ module DoubleCrawl
       request_id ||= SecureRandom.hex(16)
       idempotent = IDEMPOTENT.include?(method.upcase)
       attempt = 0
+      previous = nil
       loop do
-        result = exchange(payload, retry_id(request_id, attempt), session_id, deadline, idempotent)
+        call = Route::Call.new(session_id, deadline, attempt.zero?, previous)
+        result = exchange(payload, retry_id(request_id, attempt), call, idempotent)
         return result if result.is_a?(Page)
 
         delay = retry_delay(attempt, deadline)
@@ -96,6 +104,7 @@ module DoubleCrawl
 
         wait(delay)
         attempt += 1
+        previous = result
       end
     end
 
@@ -207,19 +216,32 @@ module DoubleCrawl
     end
 
     # @return [Page, Error] the page, or an error worth retrying at once; any other error is raised
-    def exchange(payload, request_id, session_id, deadline, idempotent)
-      response = post(payload, request_id, session_id, deadline)
+    def exchange(payload, request_id, call, idempotent)
+      response = post(payload, request_id, call)
     rescue APIConnectionError => e
-      case e.cause
-      when Errno::ECONNREFUSED then e
-      when Errno::ECONNRESET, Errno::EPIPE, EOFError then idempotent ? e : raise
-      else raise
-      end
+      retry_connection?(e, idempotent) ? e : raise
     else
       answer(response, idempotent)
     end
 
-    def post(payload, request_id, session_id, deadline)
+    # A refused connection, for any method; a broken one, or one not made in time, for GET and HEAD. No usable
+    # router node, as its last node's error would be, and as a refused connection when no node was tried. Never a
+    # call that ran out of time.
+    def retry_connection?(error, idempotent)
+      return false if error.is_a?(APITimeoutError)
+
+      if error.is_a?(APIUnavailableError)
+        return error.cause.is_a?(APIConnectionError) ? retry_connection?(error.cause, idempotent) : true
+      end
+
+      case error.cause
+      when Errno::ECONNREFUSED then true
+      when Errno::ECONNRESET, Errno::EPIPE, EOFError, Net::OpenTimeout then idempotent
+      else false
+      end
+    end
+
+    def post(payload, request_id, call)
       uri = @request_uri
       # The answer carries the target's Content-Encoding; identity keeps Net::HTTP from inflating it.
       request = Net::HTTP::Post.new(uri, "Accept-Encoding" => "identity")
@@ -227,9 +249,53 @@ module DoubleCrawl
       request["Content-Type"] = "application/json"
       request["User-Agent"] = USER_AGENT
       request["X-DD-Request-Id"] = request_id
-      request["X-DD-Session-Id"] = session_id if session_id
+      request["X-DD-Session-Id"] = call.session_id if call.session_id
       request.body = payload
-      Wire.transmit(uri, request, deadline - now)
+      send_to = ->(ip) { Wire.transmit(uri, request, call.deadline - now, ip: ip, connect_timeout: Nodes::CONNECT_TIMEOUT) }
+      return send_to.call(nil) if @route.nil? || proxied?
+
+      @route.deliver(call) { |ip| send_to.call(ip) }
+    end
+
+    # Routing over the router nodes: for an https base URL with a hostname, or for the +nodes+ given; never with
+    # +nodes: []+.
+    # @return [Route, nil]
+    def route(nodes)
+      host = @request_uri.hostname
+      if nodes.nil?
+        return unless @request_uri.is_a?(URI::HTTPS) && dns_name?(host)
+      elsif nodes.empty?
+        return
+      end
+
+      Route.new(host, nodes&.dup, ->(ip) { ask_nodes(ip) }, now: -> { now })
+    end
+
+    def ipv4_list?(value)
+      value.is_a?(Array) && value.all? { |ip| Nodes.ipv4?(ip) }
+    end
+
+    def dns_name?(host)
+      !host.casecmp?("localhost") && !Resolv::IPv4::Regex.match?(host) && !Resolv::IPv6::Regex.match?(host)
+    end
+
+    # Whether Net::HTTP would send to the base URL through a proxy from the environment (+http_proxy+, unless
+    # +no_proxy+ excludes the host).
+    def proxied?
+      Net::HTTP.new(@request_uri.hostname, @request_uri.port).proxy?
+    end
+
+    # Asks the router node at +ip+ for the current nodes.
+    # @return [Array<String>, :not_served, nil] see {Nodes.read_answer}
+    def ask_nodes(ip)
+      return unless @api_key
+
+      uri = URI("#{@base_url}/nodes")
+      request = Net::HTTP::Get.new(uri, "Accept-Encoding" => "identity")
+      request["Authorization"] = "Bearer #{@api_key}"
+      request["User-Agent"] = USER_AGENT
+      response = Wire.transmit(uri, request, Route::NODES_TIMEOUT, ip: ip, connect_timeout: Route::NODES_CONNECT_TIMEOUT)
+      Nodes.read_answer(response.code.to_i, response.to_hash, response.body.to_s.b)
     end
 
     def answer(response, idempotent)
@@ -250,11 +316,14 @@ module DoubleCrawl
       end
     end
 
-    # Only the service's own X-DD-Retry-After-Ms: 0 says "now"; a Retry-After of 0 does not.
+    # Only the service's own X-DD-Retry-After-Ms: 0 says "now"; a Retry-After of 0 does not. A rotated
+    # session is never sent again: the caller decides whether to go on under the new identity.
     def retry_now?(error, headers, idempotent)
+      return false if headers["X-DD-Session-State"] == "rotated"
+
       case error
       when TargetUnreachedError then Wire.integer(headers["X-DD-Retry-After-Ms"]) == 0
-      when ServerError then idempotent && error.status == 500 && error.code == "internal_error"
+      when ServerError then idempotent && error.status == 500
       else false
       end
     end
@@ -266,7 +335,7 @@ module DoubleCrawl
         nil
       end
       data = {} unless data.is_a?(Hash) && data["code"].is_a?(String)
-      code = data.fetch("code", "unknown")
+      code = data["code"].to_s.empty? ? "unknown" : data["code"]
       message = (data["error"].is_a?(String) && !data["error"].empty?) ? data["error"] : code
       retry_after = Wire.integer(headers["Retry-After"])
       APIError.class_for(status, code).new(message, status: status, code: code,

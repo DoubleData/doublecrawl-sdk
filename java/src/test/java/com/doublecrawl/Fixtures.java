@@ -24,6 +24,10 @@ final class Fixtures {
         return read(CONTRACT + "/fixtures.json").get("cases");
     }
 
+    static JsonNode nodes() {
+        return read(CONTRACT + "/nodes.json");
+    }
+
     static JsonNode fetchCase(String name) {
         for (JsonNode c : cases()) {
             if (name.equals(c.get("name").asText())) {
@@ -31,6 +35,11 @@ final class Fixtures {
             }
         }
         throw new IllegalArgumentException("no fixture named " + name);
+    }
+
+    /** The rows of {@code retry-advice.json}. */
+    static JsonNode retryAdvice() {
+        return read(CONTRACT + "/retry-advice.json").get("rows");
     }
 
     /** The recorded router answer of a {@code fixtures.json} case. */

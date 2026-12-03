@@ -142,6 +142,7 @@ def test_request_body_shape(fetch: Fetch) -> None:
     assert got.headers["X-DD-Session-Id"] == "s-1"
     assert got.content == (
         b'{"url":"https://example.com/a","method":"POST","headers":{"Accept":["text/html"]},'
+        b'"headerOrder":["Accept"],'
         b'"body":"emHFvMOzxYLEhw==","country":"de","redirect":"manual"}'
     )
 
@@ -179,6 +180,42 @@ def test_multi_value_headers_sent_in_order(fetch: Fetch) -> None:
     }
     fetch(recorder, headers=[("Accept", "text/html"), ("X-A", "1"), ("Accept", "*/*")])
     assert recorder.body["headers"] == {"Accept": ["text/html", "*/*"], "X-A": ["1"]}
+
+
+def test_header_order_sent_as_given(fetch: Fetch) -> None:
+    recorder = Recorder()
+    fetch(
+        recorder, headers=[("X-Zeta", "z"), ("Cookie", "a=1"), ("Accept", "a"), ("Cookie", "b=2")]
+    )
+    assert recorder.body["headerOrder"] == ["X-Zeta", "Cookie", "Accept"]
+
+    fetch(recorder, headers={"X-Zeta": "z", "Cookie": ["a=1", "b=2"], "Accept": "a"})
+    assert recorder.body["headerOrder"] == ["X-Zeta", "Cookie", "Accept"]
+
+    fetch(recorder, headers=httpx.Headers([("X-Zeta", "z"), ("Cookie", "a=1"), ("Accept", "a")]))
+    assert recorder.body["headerOrder"] == ["X-Zeta", "Cookie", "Accept"]
+
+
+def test_empty_method_sends_get(fetch: Fetch) -> None:
+    recorder = Recorder()
+    fetch(recorder, method="")
+    assert recorder.body["method"] == "GET"
+
+
+def test_header_order_capped_at_64(fetch: Fetch) -> None:
+    recorder = Recorder()
+    names = [f"X-H{i}" for i in range(70)]
+    fetch(recorder, headers=[(n, "v") for n in names])
+    assert recorder.body["headerOrder"] == names[:64]
+    assert list(recorder.body["headers"]) == names
+
+
+def test_no_header_order_without_headers(fetch: Fetch) -> None:
+    recorder = Recorder()
+    fetch(recorder)
+    assert "headerOrder" not in recorder.body
+    fetch(recorder, headers={})
+    assert "headerOrder" not in recorder.body
 
 
 def test_no_accept_encoding_by_default(fetch: Fetch) -> None:
@@ -368,6 +405,15 @@ def test_router_error_mapping(
     assert type(err.value) is cls
     assert (err.value.status, err.value.code, err.value.message) == (status, code, "it broke")
     assert err.value.request_id == "rid"
+
+
+@pytest.mark.parametrize("body", [b'{"code": ""}', b"{}", b'{"code": null}'])
+def test_router_error_without_code_is_unknown(body: bytes, fetch: Fetch) -> None:
+    response = answer(400, [("X-DD-Answered-By", "double-router")], body)
+    with pytest.raises(doublecrawl.BadRequestError) as err:
+        fetch(Recorder(response))
+    assert err.value.code == "unknown"
+    assert err.value.message == "unknown"
 
 
 def test_router_error_not_json(fetch: Fetch) -> None:

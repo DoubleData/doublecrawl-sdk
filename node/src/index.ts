@@ -20,6 +20,7 @@ export {
   APIConnectionError,
   APIError,
   APITimeoutError,
+  APIUnavailableError,
   AuthenticationError,
   BadRequestError,
   ConfigurationError,

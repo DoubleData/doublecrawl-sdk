@@ -39,6 +39,7 @@ alone: no runtime dependencies.
 - [Retries](#retries)
 - [Timeouts](#timeouts)
 - [Sessions](#sessions)
+- [Router nodes](#router-nodes)
 - [Billing](#billing)
 
 ## Install
@@ -89,6 +90,7 @@ puts "#{balance.total} credits left"
 | `timeout:` | | `95` | Seconds a whole `fetch` may take, retries included; at least `90` |
 | `billing_timeout:` | | `30` | Seconds a whole billing call may take, retries included; any finite positive number |
 | `max_retries:` | | `1` | How many times a failed call may be retried |
+| `nodes:` | | | IPv4 addresses of the router nodes `fetch` uses instead of finding them; `[]` sends by hostname. See [Router nodes](#router-nodes) |
 
 ```ruby
 require "doublecrawl"
@@ -106,12 +108,12 @@ so a fetch-only program needs no billing key.
 The other options are checked when you build the client: `Client.new` raises `ConfigurationError` when
 `base_url:` or `billing_base_url:` is not an absolute `http://` or `https://` URL with a host and, if given, a
 port from 1 to 65535 (ASCII only, valid percent-escapes, no query or fragment), `timeout:` is not a finite
-number of at least 90, `billing_timeout:` is not a finite number above 0, `max_retries:` is not an `Integer` of
-0 or more, or a key contains whitespace or control characters. Whitespace around a key is dropped first, so a
-key read from a file with a trailing newline works.
+number of at least 90, `billing_timeout:` is not a finite number above 0, `max_retries:` is not an `Integer`
+of 0 or more, `nodes:` is not an `Array` of IPv4 addresses, or a key contains whitespace or control
+characters. Whitespace around a key is dropped first, so a key read from a file with a trailing newline works.
 
-A client holds no mutable state, so one can be shared across threads. Each call opens and closes its own
-connection.
+A client can be shared across threads. Each call opens and closes its own connection. The router-node state
+of a client (see [Router nodes](#router-nodes)) is guarded by a lock.
 
 ## Fetching pages
 
@@ -127,8 +129,8 @@ unchanged. The other arguments are keywords:
 
 | Argument | Type | Default | Purpose |
 | --- | --- | --- | --- |
-| `method:` | `String` | `"GET"` | HTTP method for the target, sent upper-cased |
-| `headers:` | `Hash` | `{}` | Headers for the target, name to a `String` or an `Array` of them; an array sends the header once per item, in order |
+| `method:` | `String` | `"GET"` | HTTP method for the target, sent upper-cased; empty means `GET` |
+| `headers:` | `Hash` | `{}` | Headers for the target, name to a `String` or an `Array` of them; an array sends the header once per item, in order. The order of the names is sent too; only the first 64 names are sent as the order (the service's limit), and the service places the rest after them |
 | `body:` | `String` | `nil` | Body for the target; a binary (`ASCII-8BIT`) string is sent as its bytes, any other as UTF-8 |
 | `country:` | `String` | `nil` | Two-letter country code to fetch from, such as `"DE"` (see below) |
 | `session_id:` | `String` | `nil` | Send calls from one exit address, see [Sessions](#sessions) |
@@ -200,6 +202,7 @@ raises `JSON::ParserError` for a body that is not JSON. All classes live under `
 | `ConfigurationError` | A key is missing, or a client option is invalid (see [Configuration](#configuration)) |
 | `APIConnectionError` | The service could not be reached, something other than the service answered (`status` is set then), or the Billing API answered with a body the SDK cannot read |
 | `APITimeoutError` | The call's timeout passed (a subclass of `APIConnectionError`) |
+| `APIUnavailableError` | No router node was usable; `cause` is the last node's error, if any (a subclass of `APIConnectionError`) |
 | `AbsentError`, `RefusedError` | Raised by `page.raise_for_outcome`; `e.page` is the page |
 | `APIError` | The service answered with an error. Base of the classes below |
 | `BadRequestError` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried out |
@@ -235,9 +238,14 @@ The SDK retries a failed call at most `max_retries:` times (default `1`), only i
 after the wait, and only on:
 
 - a refused connection, for any method;
-- a connection that broke off before the answer, a 5xx from something other than the service, or a
-  `500 internal_error`, for `GET` and `HEAD` only;
+- no usable router node (`APIUnavailableError`), as its last node's error would be, and for any method when no
+  node was tried;
+- a connection that broke off before the answer or was not made within 5 seconds, a 5xx from something other
+  than the service, or a `500` from the service, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
+
+An error answer whose `X-DD-Session-State` is `rotated` is never retried: the session now has a new identity,
+and whether to go on under it is yours to decide.
 
 With the default 95-second timeout, a retry fits only when the first attempt failed within about 4 seconds;
 a later failure is returned as an error. A `GET` or `HEAD` whose answer was lost may still have reached the
@@ -261,7 +269,8 @@ Set `max_retries: 0` to turn retries off.
 - **`billing_timeout:`** (default 30 seconds) is for `billing.*` calls. It is set on the client only and can be
   any positive number of seconds. `timeout:` never changes it.
 
-A call that runs out of time raises `DoubleCrawl::APITimeoutError`.
+A call that runs out of time raises `DoubleCrawl::APITimeoutError`. Within that time, a `fetch` connect has at most
+5 seconds and its TLS handshake another 5 seconds; one that is not done by then raises `APIConnectionError`.
 
 ```ruby
 require "doublecrawl"
@@ -290,6 +299,49 @@ puts "#{first.session_state} #{second.session_state}" # => new continued
 when the session moved to a new exit address: drop cookies and tokens tied to the old address, and sign in again
 if the site needs it. DoubleCrawl does not store cookies; send them in the headers of each call. Send a session's
 first call alone and wait for its answer; later calls can run in parallel. A session expires after 60 to 900 seconds idle, or 60 minutes after it began; the next call then reports `new`.
+
+## Router nodes
+
+The fetch API runs on several router nodes behind `api.doublecrawl.com`. `fetch` connects to them by address
+itself, instead of leaving the choice to the system's resolver:
+
+- **Finding them.** The first call reads the hostname's IPv4 addresses (A records) from DNS, waiting at most 5
+  seconds; after that the SDK asks a node for the current list every 30 seconds, every 5 seconds while a node is
+  left out or a call waits. A call starts the refresh on a background thread and does not wait for it. An
+  address leaves the list after three answers without it. While no address is known, calls go by hostname.
+- **Sessions.** Calls with the same `session_id:` go to the same node while it is usable; calls without one are
+  spread at random. A session also works on another node, so a move is not an error; the same node only lets the
+  service reuse what it holds for the session.
+- **Failures.** A node whose connection is refused or not made within 5 seconds, or whose TLS handshake fails
+  or does not finish within another 5 seconds, is left out for 5 seconds, then 10, 20 and 60 while it keeps
+  failing, and the call moves on to the next node with the same request id: the first node never saw it. A
+  connection that drops after the request was sent, or a call that runs out of time, is not moved to another
+  node, because the node may have acted on it; it goes through the [retry rules](#retries). A move needs at least
+  90 seconds of the call's timeout left: after a connect that took the full 5 seconds, the default 95-second
+  timeout leaves less, and the call raises `APIUnavailableError`; a `timeout:` of 100 leaves room to move on.
+- **No usable node.** The call waits for one, at most 10 seconds and never so long that less than 90 seconds of
+  its timeout would be left (with the default 95-second timeout, about 5 seconds), then raises
+  `APIUnavailableError`, whose `cause` is the last node's error.
+
+The certificate is always checked against the base URL's host (its IP address when the base URL has one), never
+against a node's address, and `Host` is that host. The list of nodes, their health and the waiting calls belong
+to one client: create one client and reuse it.
+
+Routing applies when `base_url:` is `https` with a hostname (not an IP address or `localhost`). Calls go by
+hostname instead when `Net::HTTP` would send them through a proxy from the environment: `http_proxy`, which
+`Net::HTTP` reads for `https` URLs too, unless `no_proxy` excludes the host. The `nodes:` option overrides the
+default:
+
+```ruby
+require "doublecrawl"
+
+# Only these nodes, never refreshed; also with an http:// base_url.
+pinned = DoubleCrawl::Client.new(nodes: ["192.0.2.10", "192.0.2.11"])
+# By hostname, as without routing.
+plain = DoubleCrawl::Client.new(nodes: [])
+```
+
+A proxy wins over `nodes:`. Billing calls always go by hostname.
 
 ## Billing
 

@@ -9,6 +9,9 @@
 - Typed errors under `DoubleCrawl::Error`, mapped from the service's status and code.
 - Safe retries: refused connections, broken connections and internal errors on `GET`/`HEAD`, and immediate
   retries the service asks for, always within the call's timeout.
+- Router nodes: `fetch` finds the service's router nodes, keeps a session on one node, leaves out a failing
+  node for a while, moves a call that reached no node to the next one, and waits briefly while none is usable;
+  `nodes:` option and `APIUnavailableError`. A `fetch` connect and its TLS handshake have 5 seconds each.
 - Billing API: `balance`, `usage`, `invoices`, `keys` and `agents` as frozen structs, with credits as
   `Integer`s, timestamps as UTC `Time`s, days as `Date`s and retries on `429`/`503`.
 - Separate `timeout:` (fetch, default 95 s) and `billing_timeout:` (billing, default 30 s).

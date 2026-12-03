@@ -7,6 +7,13 @@ require "socket"
 require "doublecrawl"
 
 WebMock.disable_net_connect!(allow_localhost: true)
+# Tests never ask DNS for the router nodes: the base host resolves to nothing, so calls go by hostname unless a
+# test gives nodes.
+DoubleCrawl::Nodes.singleton_class.prepend(Module.new do
+  def lookup(_host)
+    []
+  end
+end)
 
 # The repository's shared test data. Outside the repository it is absent and the tests that read it skip.
 CONTRACT = File.expand_path("../../contract", __dir__)

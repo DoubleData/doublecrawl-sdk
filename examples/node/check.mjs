@@ -1,5 +1,6 @@
 // Live checks of the Node SDK against the production API. Reads DOUBLECRAWL_API_KEY and DOUBLECRAWL_BILLING_KEY.
 import { randomBytes } from 'node:crypto';
+import { promises as dns } from 'node:dns';
 import { AbsentError, AuthenticationError, DoubleCrawl, ValidationError } from 'doublecrawl';
 
 const client = new DoubleCrawl();
@@ -54,6 +55,18 @@ const checks = [
   }],
   ['country is accepted', async () => {
     const page = await client.fetch('https://example.com/', { country: 'DE' });
+    check(page.outcome === 'delivered', `outcome ${page.outcome}`);
+  }],
+  ['router nodes: an unreachable node is passed over', async () => {
+    // 192.0.2.1 is a documentation address that never answers; 100 s leaves room to move on after its 5 s.
+    const nodes = ['192.0.2.1', ...(await dns.resolve4('api.doublecrawl.com'))];
+    for (const sessionId of [undefined, `${sid}-nodes`]) {
+      const page = await new DoubleCrawl({ nodes, timeoutMs: 100_000 }).fetch('https://example.com/', { sessionId });
+      check(page.outcome === 'delivered', `outcome ${page.outcome}`);
+    }
+  }],
+  ['router nodes off', async () => {
+    const page = await new DoubleCrawl({ nodes: [] }).fetch('https://example.com/');
     check(page.outcome === 'delivered', `outcome ${page.outcome}`);
   }],
   ['local validation', async () => {

@@ -1,8 +1,11 @@
+import { isIP } from 'node:net';
 import { BillingClient, type Billing } from './billing.js';
 import { ConfigurationError } from './errors.js';
 import { fetchPage, MIN_TIMEOUT_MS, type FetchOptions } from './fetch.js';
-import { isHttpUrl, MAX_TIMER_MS, requireKey } from './http.js';
+import { isHttpUrl, MAX_TIMER_MS, requireKey, send } from './http.js';
+import { isIpv4, readNodesAnswer, type NodesAnswer } from './nodes.js';
 import type { Page } from './page.js';
+import { Route } from './route.js';
 
 declare const __VERSION__: string;
 
@@ -24,7 +27,16 @@ export interface ClientOptions {
   billingTimeoutMs?: number | undefined;
   /** How many times a failed call may be retried, default 1. */
   maxRetries?: number | undefined;
+  /**
+   * Fixed router node IPv4 addresses that replace discovery, also over `http`; an empty list sends every fetch by
+   * the base URL's hostname. Default: the nodes are discovered when the base URL is `https` with a DNS name.
+   */
+  nodes?: readonly string[] | undefined;
 }
+
+/** Limits of a `/nodes` request: a hung node must not stall the refresh every call shares. */
+const NODES_TIMEOUT_MS = 5_000;
+const NODES_CONNECT_TIMEOUT_MS = 2_000;
 
 /** Client of the DoubleCrawl API. */
 export class DoubleCrawl {
@@ -32,6 +44,7 @@ export class DoubleCrawl {
   readonly #baseUrl: URL;
   readonly #timeoutMs: number;
   readonly #maxRetries: number;
+  readonly #route: Route | undefined;
   /** The Billing API, authorised by the billing key. */
   readonly billing: Billing;
 
@@ -39,8 +52,8 @@ export class DoubleCrawl {
    * Throws `ConfigurationError` when a base URL is not an absolute http(s) URL or has a query, a fragment, a port
    * outside 1 to 65535, whitespace or a control character; when `timeoutMs` is under 90000, `billingTimeoutMs` is
    * not positive, either is past 2147483647 or not finite; or when `maxRetries` is not a whole number of at least 0.
-   * Throws it too when a key option is neither a string nor `null`. Keys are trimmed, and a blank key counts as
-   * missing.
+   * Throws it too when a key option is neither a string nor `null`, or when `nodes` is not a list of IPv4
+   * addresses. Keys are trimmed, and a blank key counts as missing.
    */
   constructor(options: ClientOptions = {}) {
     this.#apiKey = key('apiKey', options.apiKey, 'DOUBLECRAWL_API_KEY');
@@ -50,6 +63,7 @@ export class DoubleCrawl {
     if (!Number.isInteger(this.#maxRetries) || this.#maxRetries < 0) {
       throw new ConfigurationError(`maxRetries must be a whole number of at least 0, got ${this.#maxRetries}`);
     }
+    this.#route = route(this.#baseUrl, nodes(options.nodes), this.#apiKey);
     this.billing = new BillingClient({
       billingKey: key('billingKey', options.billingKey, 'DOUBLECRAWL_BILLING_KEY'),
       baseUrl: baseUrl('billingBaseUrl', options.billingBaseUrl ?? 'https://app.doublecrawl.com/api/v1'),
@@ -78,11 +92,48 @@ export class DoubleCrawl {
         timeoutMs: this.#timeoutMs,
         maxRetries: this.#maxRetries,
         userAgent: USER_AGENT,
+        route: this.#route,
       },
       url,
       options,
     );
   }
+}
+
+/** Checks the `nodes` option: undefined, or a list of IPv4 dotted quads. */
+function nodes(value: unknown): readonly string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || !value.every(isIpv4)) {
+    throw new ConfigurationError('nodes must be a list of IPv4 addresses such as "192.0.2.1"');
+  }
+  return [...new Set(value)];
+}
+
+/**
+ * Router-node routing for `base`: over the given nodes when there are any; none for an empty list; else discovered
+ * when `base` is `https` with a DNS name.
+ */
+function route(base: URL, fixed: readonly string[] | undefined, apiKey: string | undefined): Route | undefined {
+  const host = base.hostname;
+  if (fixed?.length === 0) return undefined;
+  if (!fixed && (base.protocol !== 'https:' || host === 'localhost' || host.startsWith('[') || isIP(host))) {
+    return undefined;
+  }
+  const fetchNodes = async (ip: string): Promise<NodesAnswer> => {
+    if (!apiKey) return undefined;
+    const answer = await send(
+      {
+        url: new URL('nodes', base),
+        method: 'GET',
+        headers: { Authorization: `Bearer ${apiKey}`, 'User-Agent': USER_AGENT },
+      },
+      Date.now() + NODES_TIMEOUT_MS,
+      undefined,
+      { ip, connectTimeoutMs: NODES_CONNECT_TIMEOUT_MS, background: true },
+    );
+    return readNodesAnswer(answer.status, answer.headers, answer.body.toString('utf8'));
+  };
+  return new Route({ host, fixed, fetchNodes });
 }
 
 /** Checks a timeout option in milliseconds: at least `min` (above 0 when `min` is 0), at most a timer's limit. */
