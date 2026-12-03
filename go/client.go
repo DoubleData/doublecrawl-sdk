@@ -87,9 +87,9 @@ func WithMaxRetries(n int) Option { return func(c *Client) { c.maxRetries = n } 
 // Timeout: WithTimeout, WithBillingTimeout and ctx bound every call.
 func WithHTTPClient(hc *http.Client) Option { return func(c *Client) { c.httpClient = hc } }
 
-// WithNodes sets the IPv4 addresses of the router nodes Fetch sends to, instead
+// WithNodes sets the IPv4 addresses of the API servers Fetch sends to, instead
 // of finding them, also with an http base URL. With no address, every Fetch goes
-// by the base URL's hostname. A proxy wins over it. See "Router nodes" in the README.
+// by the base URL's hostname. A proxy wins over it. See "Connections" in the README.
 func WithNodes(ips ...string) Option {
 	return func(c *Client) { c.nodes = append([]string{}, ips...) }
 }
@@ -146,7 +146,7 @@ func New(opts ...Option) (*Client, error) {
 	return c, nil
 }
 
-// newRoute returns the router-node routing of Fetch, or nil to go by hostname: it
+// newRoute returns the routing over the API servers of Fetch, or nil to go by hostname: it
 // applies over the WithNodes list when that is not empty, else when the base URL
 // is https with a DNS name; never through a proxy or a transport that cannot dial
 // a node.
@@ -179,7 +179,7 @@ func (c *Client) newRoute() *route {
 	return newRoute(routeOptions{host: host, fixed: slices.Compact(slices.Sorted(slices.Values(c.nodes))), fetchNodes: c.fetchNodes})
 }
 
-// fetchNodes asks the router node ip for the current list of nodes.
+// fetchNodes asks the API server ip for the current list of nodes.
 func (c *Client) fetchNodes(ip string) (ips []string, notServed, ok bool) {
 	if c.apiKey == "" {
 		return nil, false, false

@@ -77,7 +77,7 @@ func loadCases(t *testing.T) []contractCase {
 	return fixtures.Cases
 }
 
-// caseAnswer is the fake router's answer for c.
+// caseAnswer is the fake service's answer for c.
 func caseAnswer(t *testing.T, c contractCase) answer {
 	t.Helper()
 	body, err := base64.StdEncoding.DecodeString(c.Response.BodyBase64)
@@ -108,7 +108,7 @@ func TestContractReplay(t *testing.T) {
 func replay(t *testing.T, c contractCase) {
 	a := caseAnswer(t, c)
 	responseBody := a.body
-	srv, rec := fakeRouter(t, a.status, a.header, a.body)
+	srv, rec := fakeService(t, a.status, a.header, a.body)
 
 	client, err := doublecrawl.New(doublecrawl.WithAPIKey(testKey), doublecrawl.WithBaseURL(srv.URL), doublecrawl.WithMaxRetries(0))
 	if err != nil {

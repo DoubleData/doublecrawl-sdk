@@ -22,7 +22,7 @@ import (
 	doublecrawl "github.com/doubledata/doublecrawl-sdk/go"
 )
 
-// call is what the fake router saw: how many calls, and the last one.
+// call is what the fake service saw: how many calls, and the last one.
 type call struct {
 	count   int
 	body    []byte
@@ -41,8 +41,8 @@ func (r *received) get() call {
 	return r.last
 }
 
-// fakeRouter answers every call with the given status, headers and body.
-func fakeRouter(t *testing.T, status int, header http.Header, body []byte) (*httptest.Server, *received) {
+// fakeService answers every call with the given status, headers and body.
+func fakeService(t *testing.T, status int, header http.Header, body []byte) (*httptest.Server, *received) {
 	t.Helper()
 	rec := &received{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -81,7 +81,7 @@ func newClient(t *testing.T, srv *httptest.Server, opts ...doublecrawl.Option) *
 
 func expectValidation(t *testing.T, url string, opts *doublecrawl.FetchOptions) error {
 	t.Helper()
-	srv, rec := fakeRouter(t, 200, delivered(), nil)
+	srv, rec := fakeService(t, 200, delivered(), nil)
 	_, err := newClient(t, srv).Fetch(context.Background(), url, opts)
 	if !errors.Is(err, doublecrawl.ErrValidation) {
 		t.Fatalf("want validation error, got %v", err)
@@ -103,7 +103,7 @@ func TestValidationRejectsURL(t *testing.T) {
 // TestLenientURLSentUnchanged checks that any http or https URL with a host passes
 // validation, whatever its path, query or fragment, and goes out as given.
 func TestLenientURLSentUnchanged(t *testing.T) {
-	srv, rec := fakeRouter(t, 200, delivered(), nil)
+	srv, rec := fakeService(t, 200, delivered(), nil)
 	c := newClient(t, srv)
 	for _, u := range []string{"https://example.com/żółw", "https://żółw.example/ä?q=ü", "HTTPS://example.com/",
 		"https://example.com/%zz", "https://example.com/50%-off#a%", "http://[::1]:8080/x",
@@ -150,7 +150,7 @@ func TestValidationRejectsTimeout(t *testing.T) {
 }
 
 func TestTimeoutOfExactly90Accepted(t *testing.T) {
-	srv, rec := fakeRouter(t, 200, delivered(), nil)
+	srv, rec := fakeService(t, 200, delivered(), nil)
 	c := newClient(t, srv, doublecrawl.WithTimeout(90*time.Second))
 	if _, err := c.Fetch(context.Background(), "https://example.com/", nil); err != nil {
 		t.Fatal(err)
@@ -164,7 +164,7 @@ func TestTimeoutOfExactly90Accepted(t *testing.T) {
 }
 
 func TestRequestBodyShape(t *testing.T) {
-	srv, rec := fakeRouter(t, 200, delivered(), nil)
+	srv, rec := fakeService(t, 200, delivered(), nil)
 	c := newClient(t, srv)
 	_, err := c.Fetch(context.Background(), "https://example.com/a", &doublecrawl.FetchOptions{
 		Method:   "post",
@@ -201,7 +201,7 @@ func TestRequestBodyShape(t *testing.T) {
 }
 
 func TestTextReplacesInvalidUTF8(t *testing.T) {
-	srv, _ := fakeRouter(t, 200, delivered(), []byte("caf\xe9"))
+	srv, _ := fakeService(t, 200, delivered(), []byte("caf\xe9"))
 	page, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -216,7 +216,7 @@ func TestBinaryBodyBytesExact(t *testing.T) {
 	for i := range body {
 		body[i] = byte(i)
 	}
-	srv, _ := fakeRouter(t, 200, delivered("Content-Type", "image/png"), body)
+	srv, _ := fakeService(t, 200, delivered("Content-Type", "image/png"), body)
 	page, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -227,7 +227,7 @@ func TestBinaryBodyBytesExact(t *testing.T) {
 }
 
 func TestMultiValueHeadersSentInOrder(t *testing.T) {
-	srv, rec := fakeRouter(t, 200, delivered(), nil)
+	srv, rec := fakeService(t, 200, delivered(), nil)
 	header := http.Header{"Accept": {"text/html", "application/json"}, "Cookie": {"a=1", "b=2"}}
 	if _, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", &doublecrawl.FetchOptions{Header: header}); err != nil {
 		t.Fatal(err)
@@ -244,7 +244,7 @@ func TestMultiValueHeadersSentInOrder(t *testing.T) {
 }
 
 func TestHeaderOrderSent(t *testing.T) {
-	srv, rec := fakeRouter(t, 200, delivered(), nil)
+	srv, rec := fakeService(t, 200, delivered(), nil)
 	c := newClient(t, srv)
 	header := http.Header{"X-Zeta": {"z"}, "Cookie": {"a=1", "b=2"}, "Accept": {"text/html"}}
 	order := []string{"X-Zeta", "Cookie", "Accept"}
@@ -290,14 +290,14 @@ func TestValidationRejectsHeaderOrder(t *testing.T) {
 	if !strings.Contains(err.Error(), "64") {
 		t.Errorf("error %q does not name the limit", err)
 	}
-	srv, _ := fakeRouter(t, 200, delivered(), nil)
+	srv, _ := fakeService(t, 200, delivered(), nil)
 	if _, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", &doublecrawl.FetchOptions{Header: header, HeaderOrder: long[:64]}); err != nil {
 		t.Errorf("64 names: %v", err)
 	}
 }
 
 func TestNoAcceptEncodingByDefault(t *testing.T) {
-	srv, rec := fakeRouter(t, 200, delivered(), nil)
+	srv, rec := fakeService(t, 200, delivered(), nil)
 	if _, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +306,7 @@ func TestNoAcceptEncodingByDefault(t *testing.T) {
 		t.Errorf("target headers carry Accept-Encoding: %s", got.body)
 	}
 	if enc := got.header.Get("Accept-Encoding"); enc != "identity" {
-		t.Errorf("router request sent Accept-Encoding %q, want identity", enc)
+		t.Errorf("service request sent Accept-Encoding %q, want identity", enc)
 	}
 }
 
@@ -315,7 +315,7 @@ func TestGzipDecodedAndHeadersCleaned(t *testing.T) {
 	zw := gzip.NewWriter(&buf)
 	_, _ = zw.Write([]byte("hello gzip"))
 	_ = zw.Close()
-	srv, _ := fakeRouter(t, 200, delivered("Content-Encoding", "gzip", "Content-Type", "text/plain"), buf.Bytes())
+	srv, _ := fakeService(t, 200, delivered("Content-Encoding", "gzip", "Content-Type", "text/plain"), buf.Bytes())
 	page, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -336,7 +336,7 @@ func TestBodyDecodingPast16MiBKeptAsSent(t *testing.T) {
 	zw := gzip.NewWriter(&buf)
 	_, _ = zw.Write(make([]byte, 16<<20+1))
 	_ = zw.Close()
-	srv, _ := fakeRouter(t, 200, delivered("Content-Encoding", "gzip"), buf.Bytes())
+	srv, _ := fakeService(t, 200, delivered("Content-Encoding", "gzip"), buf.Bytes())
 	page, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -351,7 +351,7 @@ func TestBodyDecodingPast16MiBKeptAsSent(t *testing.T) {
 
 func TestCheckOutcome(t *testing.T) {
 	for outcome, want := range map[string]error{"delivered": nil, "absent": doublecrawl.ErrAbsent, "refused": doublecrawl.ErrRefused, "request_error": doublecrawl.ErrRefused} {
-		srv, _ := fakeRouter(t, 200, http.Header{"X-Dd-Answered-By": {"target"}, "X-Dd-Target-Outcome": {outcome}}, nil)
+		srv, _ := fakeService(t, 200, http.Header{"X-Dd-Answered-By": {"target"}, "X-Dd-Target-Outcome": {outcome}}, nil)
 		page, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", nil)
 		if err != nil {
 			t.Fatal(err)
@@ -371,7 +371,7 @@ func TestCheckOutcome(t *testing.T) {
 }
 
 func TestErrorTextHasNoKey(t *testing.T) {
-	srv, _ := fakeRouter(t, 401, http.Header{"X-Dd-Answered-By": {"double-router"}, "X-Dd-Request-Id": {"rid"}},
+	srv, _ := fakeService(t, 401, http.Header{"X-Dd-Answered-By": {"double-router"}, "X-Dd-Request-Id": {"rid"}},
 		[]byte(`{"code":"unauthorized","error":"unknown bearer token `+testKey+`","requestId":"rid"}`))
 	_, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", nil)
 	var e *doublecrawl.Error
@@ -402,7 +402,7 @@ func TestPrintedClientHasNoKey(t *testing.T) {
 
 func TestMissingAPIKeyConfigurationError(t *testing.T) {
 	t.Setenv("DOUBLECRAWL_API_KEY", "")
-	srv, rec := fakeRouter(t, 200, delivered(), nil)
+	srv, rec := fakeService(t, 200, delivered(), nil)
 	c, err := doublecrawl.New(doublecrawl.WithBaseURL(srv.URL))
 	if err != nil {
 		t.Fatalf("New must not fail without a key: %v", err)
@@ -418,7 +418,7 @@ func TestMissingAPIKeyConfigurationError(t *testing.T) {
 
 func TestEnvAPIKeyUsed(t *testing.T) {
 	t.Setenv("DOUBLECRAWL_API_KEY", "ddr_from_env")
-	srv, rec := fakeRouter(t, 200, delivered(), nil)
+	srv, rec := fakeService(t, 200, delivered(), nil)
 	c, err := doublecrawl.New(doublecrawl.WithBaseURL(srv.URL))
 	if err != nil {
 		t.Fatal(err)
@@ -432,7 +432,7 @@ func TestEnvAPIKeyUsed(t *testing.T) {
 }
 
 func TestUserAgent(t *testing.T) {
-	srv, rec := fakeRouter(t, 200, delivered(), nil)
+	srv, rec := fakeService(t, 200, delivered(), nil)
 	if _, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -442,7 +442,7 @@ func TestUserAgent(t *testing.T) {
 }
 
 func TestMissingAnsweredByIsConnectionError(t *testing.T) {
-	srv, _ := fakeRouter(t, 503, nil, []byte("bad gateway"))
+	srv, _ := fakeService(t, 503, nil, []byte("bad gateway"))
 	_, err := newClient(t, srv, doublecrawl.WithMaxRetries(0)).Fetch(context.Background(), "https://example.com/", nil)
 	var e *doublecrawl.Error
 	if !errors.As(err, &e) || e.Kind != doublecrawl.KindConnection || e.Status != 503 {
@@ -450,8 +450,8 @@ func TestMissingAnsweredByIsConnectionError(t *testing.T) {
 	}
 }
 
-func TestRouterRetryAfterFallsBackToSeconds(t *testing.T) {
-	srv, _ := fakeRouter(t, 429, http.Header{"X-Dd-Answered-By": {"double-router"}, "Retry-After": {"7"}}, []byte("not json"))
+func TestServiceRetryAfterFallsBackToSeconds(t *testing.T) {
+	srv, _ := fakeService(t, 429, http.Header{"X-Dd-Answered-By": {"double-router"}, "Retry-After": {"7"}}, []byte("not json"))
 	_, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", nil)
 	var e *doublecrawl.Error
 	if !errors.As(err, &e) || !errors.Is(err, doublecrawl.ErrRateLimit) {
@@ -463,7 +463,7 @@ func TestRouterRetryAfterFallsBackToSeconds(t *testing.T) {
 }
 
 func TestNilHeaderValueSentAsEmptyList(t *testing.T) {
-	srv, rec := fakeRouter(t, 200, delivered(), nil)
+	srv, rec := fakeService(t, 200, delivered(), nil)
 	header := http.Header{"X-Empty": nil, "Accept": {"text/html"}}
 	if _, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", &doublecrawl.FetchOptions{Header: header}); err != nil {
 		t.Fatal(err)
@@ -483,7 +483,7 @@ func TestSentinelErrorText(t *testing.T) {
 }
 
 func TestConnectionErrorCarriesRequestID(t *testing.T) {
-	srv, _ := fakeRouter(t, 200, delivered(), nil)
+	srv, _ := fakeService(t, 200, delivered(), nil)
 	c := newClient(t, srv, doublecrawl.WithMaxRetries(0))
 	srv.Close()
 	_, err := c.Fetch(context.Background(), "https://example.com/", &doublecrawl.FetchOptions{RequestID: "sent-id"})
@@ -520,7 +520,7 @@ func TestInvalidClientOptionsConfigurationError(t *testing.T) {
 
 func TestEmptyAPIKeyFallsBackToEnv(t *testing.T) {
 	t.Setenv("DOUBLECRAWL_API_KEY", "ddr_from_env")
-	srv, rec := fakeRouter(t, 200, delivered(), nil)
+	srv, rec := fakeService(t, 200, delivered(), nil)
 	if _, err := newClient(t, srv, doublecrawl.WithAPIKey("")).Fetch(context.Background(), "https://example.com/", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -530,7 +530,7 @@ func TestEmptyAPIKeyFallsBackToEnv(t *testing.T) {
 }
 
 func TestSetCookieValuesKeptSeparate(t *testing.T) {
-	srv, _ := fakeRouter(t, 200, delivered("Set-Cookie", "a=1; Path=/", "Set-Cookie", "b=2, c=3"), nil)
+	srv, _ := fakeService(t, 200, delivered("Set-Cookie", "a=1; Path=/", "Set-Cookie", "b=2, c=3"), nil)
 	page, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -545,7 +545,7 @@ func TestRawDeflateDecoded(t *testing.T) {
 	fw, _ := flate.NewWriter(&buf, flate.DefaultCompression)
 	_, _ = fw.Write([]byte("hello deflate"))
 	_ = fw.Close()
-	srv, _ := fakeRouter(t, 200, delivered("Content-Encoding", "deflate"), buf.Bytes())
+	srv, _ := fakeService(t, 200, delivered("Content-Encoding", "deflate"), buf.Bytes())
 	page, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -563,7 +563,7 @@ func TestTextReplacesEachInvalidByte(t *testing.T) {
 }
 
 func TestRedirectsNilWhenNotReported(t *testing.T) {
-	srv, _ := fakeRouter(t, 200, delivered(), nil)
+	srv, _ := fakeService(t, 200, delivered(), nil)
 	page, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -571,7 +571,7 @@ func TestRedirectsNilWhenNotReported(t *testing.T) {
 	if page.Redirects != nil {
 		t.Errorf("redirects %d, want nil", *page.Redirects)
 	}
-	srv, _ = fakeRouter(t, 200, delivered("X-DD-Redirects", "0"), nil)
+	srv, _ = fakeService(t, 200, delivered("X-DD-Redirects", "0"), nil)
 	if page, err = newClient(t, srv).Fetch(context.Background(), "https://example.com/", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -581,7 +581,7 @@ func TestRedirectsNilWhenNotReported(t *testing.T) {
 }
 
 func TestOtherStatusIsAPIKind(t *testing.T) {
-	srv, _ := fakeRouter(t, 409, http.Header{"X-Dd-Answered-By": {"double-router"}}, []byte(`{"code":"conflict","error":"conflict","requestId":"x"}`))
+	srv, _ := fakeService(t, 409, http.Header{"X-Dd-Answered-By": {"double-router"}}, []byte(`{"code":"conflict","error":"conflict","requestId":"x"}`))
 	_, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", nil)
 	var e *doublecrawl.Error
 	if !errors.As(err, &e) || e.Kind != doublecrawl.KindAPI || !errors.Is(err, doublecrawl.ErrAPI) {
@@ -631,7 +631,7 @@ func TestVersionMatchesChangelog(t *testing.T) {
 func TestKeysTrimmed(t *testing.T) {
 	t.Setenv("DOUBLECRAWL_API_KEY", " ddr_from_env\n")
 	for given, want := range map[string]string{" ddr_given\t": "Bearer ddr_given", "  ": "Bearer ddr_from_env"} {
-		srv, rec := fakeRouter(t, 200, delivered(), nil)
+		srv, rec := fakeService(t, 200, delivered(), nil)
 		if _, err := newClient(t, srv, doublecrawl.WithAPIKey(given)).Fetch(context.Background(), "https://example.com/", nil); err != nil {
 			t.Fatal(err)
 		}
@@ -649,7 +649,7 @@ func TestOutOfRangeRetryAfterIgnored(t *testing.T) {
 		{"X-Dd-Retry-After-Ms": {"9223372036854775807"}},
 	} {
 		header.Set("X-Dd-Answered-By", "double-router")
-		srv, _ := fakeRouter(t, 429, header, []byte(`{"code":"rate_limited","error":"slow down","requestId":"x"}`))
+		srv, _ := fakeService(t, 429, header, []byte(`{"code":"rate_limited","error":"slow down","requestId":"x"}`))
 		_, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", nil)
 		var e *doublecrawl.Error
 		if !errors.As(err, &e) || e.Kind != doublecrawl.KindRateLimit || e.RetryAfter != nil {

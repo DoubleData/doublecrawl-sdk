@@ -17,6 +17,23 @@ import (
 	"unicode/utf8"
 )
 
+// Values of Page.Outcome. New values may appear: treat any outcome other than
+// OutcomeDelivered and OutcomeAbsent as not delivered.
+const (
+	OutcomeDelivered    = "delivered"
+	OutcomeAbsent       = "absent"
+	OutcomeRefused      = "refused"
+	OutcomeRequestError = "request_error"
+	OutcomeUnreached    = "unreached"
+)
+
+// Values of Page.SessionState.
+const (
+	SessionNew       = "new"
+	SessionContinued = "continued"
+	SessionRotated   = "rotated"
+)
+
 // Page is the target's answer to a Fetch, relayed by the service.
 type Page struct {
 	// Status is the target's HTTP status.
@@ -27,7 +44,7 @@ type Page struct {
 	// Body is the target's body, byte for byte (decoded from gzip or deflate), held
 	// whole in memory.
 	Body []byte
-	// Outcome is the service's verdict as sent, e.g. "delivered", "absent", "refused" or "request_error".
+	// Outcome is the service's verdict as sent: one of the Outcome constants, or a newer value.
 	Outcome string
 	// RequestID identifies the call to the service.
 	RequestID string
@@ -37,7 +54,7 @@ type Page struct {
 	Redirects *int
 	// SessionID is the session the call ran in, empty without one.
 	SessionID string
-	// SessionState is the session's state as sent, e.g. "new", "continued" or "rotated"; empty without a session.
+	// SessionState is the session's state as sent (SessionNew, SessionContinued or SessionRotated); empty without a session.
 	SessionState string
 	// RetryAfter is the service's advice on when to ask again: nil when it gave none,
 	// zero to ask again now. The target's own Retry-After header is in Header, never read here.
@@ -58,11 +75,11 @@ func (p *Page) JSON(v any) error { return json.Unmarshal(p.Body, v) }
 // CheckOutcome returns nil when the page was delivered, else an *Error of kind
 // KindAbsent (outcome "absent") or KindRefused (any other outcome) carrying the page.
 func (p *Page) CheckOutcome() error {
-	if p.Outcome == "delivered" {
+	if p.Outcome == OutcomeDelivered {
 		return nil
 	}
 	kind := KindRefused
-	if p.Outcome == "absent" {
+	if p.Outcome == OutcomeAbsent {
 		kind = KindAbsent
 	}
 	return &Error{

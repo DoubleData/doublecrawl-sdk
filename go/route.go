@@ -138,7 +138,7 @@ func (r *route) send(ctx context.Context, call routeCall, attempt func(ip string
 		tried := make([]string, 0, len(order))
 		for _, ip := range order {
 			if !exempt && call.deadline.Sub(r.now()) < minTimeout {
-				return nil, unavailable(belowFloor, last, call.requestID)
+				return nil, r.unavailable(belowFloor, last, call.requestID)
 			}
 			exempt = false
 			tried = append(tried, ip)
@@ -173,8 +173,9 @@ func (r *route) send(ctx context.Context, call routeCall, attempt func(ip string
 
 var belowFloor = fmt.Sprintf("less than %v of the call's timeout left", minTimeout)
 
-func unavailable(why string, last *Error, requestID string) *Error {
-	e := &Error{Kind: KindUnavailable, Message: "no router node was usable: " + why, RequestID: requestID}
+func (r *route) unavailable(why string, last *Error, requestID string) *Error {
+	msg := "could not connect to " + r.nodes.opts.host + ": " + why + "; retry later"
+	e := &Error{Kind: KindUnavailable, Message: msg, RequestID: requestID}
 	if last != nil {
 		e.cause = last
 	}
@@ -188,7 +189,7 @@ func unavailable(why string, last *Error, requestID string) *Error {
 func (r *route) wait(ctx context.Context, call routeCall, session *string, tried []string, last *Error) ([]string, *Error) {
 	until := min(call.deadline.Sub(r.now())-minTimeout-floorMargin, queueWait)
 	if until <= 0 {
-		return nil, unavailable(belowFloor, last, call.requestID)
+		return nil, r.unavailable(belowFloor, last, call.requestID)
 	}
 	released := make(chan struct{})
 	r.mu.Lock()
@@ -202,7 +203,7 @@ func (r *route) wait(ctx context.Context, call routeCall, session *string, tried
 	}
 	if r.waiting >= queueMax {
 		r.mu.Unlock()
-		return nil, unavailable(fmt.Sprintf("%d calls already wait for one", queueMax), last, call.requestID)
+		return nil, r.unavailable(fmt.Sprintf("%d calls already wait for one", queueMax), last, call.requestID)
 	}
 	r.waiting++
 	r.waiters[released] = struct{}{}
@@ -231,7 +232,7 @@ func (r *route) wait(ctx context.Context, call routeCall, session *string, tried
 			return probe, nil
 		}
 	}
-	return nil, unavailable("none came back while the call waited", last, call.requestID)
+	return nil, r.unavailable("none came back while the call waited", last, call.requestID)
 }
 
 // armReleaseLocked keeps one timer, for the earliest backoff end.

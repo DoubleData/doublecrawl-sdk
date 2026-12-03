@@ -79,7 +79,7 @@ type Error struct {
 	cause error
 	// retryNow is set when the service's X-DD-Retry-After-Ms itself said 0.
 	retryNow bool
-	// failure is how a send to a router node failed, for its health.
+	// failure is how a send to an API server failed, for its health.
 	failure string
 	// rotated is set when the answer's X-DD-Session-State said the session rotated.
 	rotated bool
@@ -109,7 +109,7 @@ func (e *Error) Error() string {
 }
 
 // Unwrap returns the transport error behind a connection or timeout error, or
-// the last router node's error behind an unavailable one.
+// the last API server's error behind an unavailable one.
 func (e *Error) Unwrap() error { return e.cause }
 
 // Is reports whether target is the sentinel for e's kind (or ErrAPI for an API kind,

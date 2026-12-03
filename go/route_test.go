@@ -379,7 +379,7 @@ func TestRouteS9QueueFull(t *testing.T) {
 		return r.waiting == queueMax
 	})
 	_, err := r.send(context.Background(), callFor(clock, ""), f.attempt)
-	if err == nil || err.Kind != KindUnavailable || !strings.Contains(err.Message, "1000 calls already wait") {
+	if err == nil || err.Kind != KindUnavailable || err.Message != "could not connect to api.test: 1000 calls already wait for one; retry later" {
 		t.Fatalf("got %v, want unavailable at once", err)
 	}
 	if !errors.Is(err, ErrConnection) || !errors.Is(err, ErrUnavailable) {
@@ -1026,7 +1026,7 @@ func TestRetryUnavailableFollowsItsLastNodeError(t *testing.T) {
 		if tc.cause != nil {
 			last = tc.cause.(*Error)
 		}
-		if got := retryFetch(tc.method, unavailable("test", last, "rid")); got != tc.want {
+		if got := retryFetch(tc.method, (&route{nodes: &nodeSet{}}).unavailable("test", last, "rid")); got != tc.want {
 			t.Errorf("%s: retried %v, want %v", tc.name, got, tc.want)
 		}
 	}

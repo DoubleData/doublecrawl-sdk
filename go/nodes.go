@@ -17,7 +17,7 @@ const (
 	absencesBeforeDrop = 3
 	// maxNodes is the most entries of a /nodes answer that are kept.
 	maxNodes = 64
-	// connectTimeout bounds every connect of a Fetch, and the DNS lookup of the router nodes.
+	// connectTimeout bounds every connect of a Fetch, and the DNS lookup of the API servers.
 	connectTimeout = 5 * time.Second
 	// Limits of a /nodes request: a hung node must not stall the refresh every call shares.
 	nodesTimeout        = 5 * time.Second
@@ -32,7 +32,7 @@ func isIPv4(s string) bool {
 }
 
 // readNodesAnswer reads a /nodes answer, untrusted input: {"nodes":[{"ip":"…"}, …]}
-// with IPv4 entries only, duplicates folded, at most 64. The router's own 404 is
+// with IPv4 entries only, duplicates folded, at most 64. The service's own 404 is
 // notServed; anything else is not ok.
 func readNodesAnswer(status int, header http.Header, body []byte) (ips []string, notServed, ok bool) {
 	if status == http.StatusNotFound && header.Get("X-DD-Answered-By") == "double-router" {
@@ -76,7 +76,7 @@ type nodeSetOptions struct {
 	askOrder func(ips []string) []string
 }
 
-// nodeSet holds the router nodes behind the base host: DNS until a node answers
+// nodeSet holds the API servers behind the base host: DNS until a node answers
 // /nodes, then /nodes. Refreshed by calls, at most one refresh at a time.
 type nodeSet struct {
 	opts nodeSetOptions
@@ -177,7 +177,7 @@ func (s *nodeSet) dueLocked(urgent bool) bool {
 	if s.lastRefresh.IsZero() {
 		return true
 	}
-	// A router without /nodes gains nothing from being asked faster.
+	// A service without /nodes gains nothing from being asked faster.
 	every := steadyRefresh
 	if urgent && !s.notServed || len(s.nodes) == 0 {
 		every = urgentRefresh

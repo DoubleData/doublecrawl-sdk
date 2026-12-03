@@ -121,9 +121,9 @@ func TestRetryAdvice(t *testing.T) {
 	}
 }
 
-// TestRetryAdviceNoRouterNode: the allowlisted row is still advised "later"; the
+// TestRetryAdviceNoAPIServer: the allowlisted row is still advised "later"; the
 // SDK sends it again at once for both methods.
-func TestRetryAdviceNoRouterNode(t *testing.T) {
+func TestRetryAdviceNoAPIServer(t *testing.T) {
 	for _, row := range adviceRows(t) {
 		if row.Name != adviceNoNode {
 			continue
@@ -164,7 +164,7 @@ func adviceRows(t *testing.T) []adviceRow {
 // Fetch would send it again.
 func adviceRetried(t *testing.T, row adviceRow, method string) bool {
 	t.Helper()
-	opts := []Option{WithAPIKey("ddr_test_key"), WithBaseURL("http://router.invalid"),
+	opts := []Option{WithAPIKey("ddr_test_key"), WithBaseURL("http://service.invalid"),
 		WithHTTPClient(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { return adviceAnswer(row) })})}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

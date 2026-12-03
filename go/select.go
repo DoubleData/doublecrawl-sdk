@@ -31,7 +31,7 @@ type health struct {
 	lastSuccess time.Time // zero: none
 }
 
-// selector orders router nodes for a call (rendezvous hashing per session, else
+// selector orders API servers for a call (rendezvous hashing per session, else
 // random) and tracks their health. Safe for concurrent use.
 type selector struct {
 	mu      sync.Mutex

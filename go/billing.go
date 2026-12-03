@@ -275,7 +275,7 @@ func parseDay(s string) (time.Time, error) {
 func (b *Billing) get(ctx context.Context, path string, query url.Values, out any) error {
 	c := b.c
 	if c.billingKey == "" {
-		return &Error{Kind: KindConfiguration, Message: "no Billing API key: pass WithBillingKey or set DOUBLECRAWL_BILLING_KEY"}
+		return &Error{Kind: KindConfiguration, Message: "no billing key: pass WithBillingKey or set DOUBLECRAWL_BILLING_KEY (create one at https://app.doublecrawl.com/keys)"}
 	}
 	target := c.billingBaseURL + path
 	if len(query) > 0 {

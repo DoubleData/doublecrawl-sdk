@@ -85,7 +85,7 @@ func (c *Client) Fetch(ctx context.Context, target string, opts *FetchOptions) (
 		timeout = opts.Timeout
 	}
 	if c.apiKey == "" {
-		return nil, &Error{Kind: KindConfiguration, Message: "no API key: pass WithAPIKey or set DOUBLECRAWL_API_KEY"}
+		return nil, &Error{Kind: KindConfiguration, Message: "no API key: pass WithAPIKey or set DOUBLECRAWL_API_KEY (create one at https://app.doublecrawl.com/keys)"}
 	}
 	payload, _ := json.Marshal(wire) // cannot fail: strings, []byte and http.Header only
 	requestID := opts.RequestID
@@ -111,7 +111,7 @@ func (c *Client) Fetch(ctx context.Context, target string, opts *FetchOptions) (
 	}
 }
 
-// send makes one send of a Fetch: through the router nodes when routing applies,
+// send makes one send of a Fetch: through the API servers when routing applies,
 // else by hostname. previous is the error of the send before, if any.
 func (c *Client) send(ctx context.Context, payload []byte, requestID, sessionID string, first bool, previous *Error) (*Page, *Error) {
 	attempt := func(ip string) (*answer, *Error) { return c.attempt(ctx, payload, requestID, sessionID, ip) }
@@ -129,7 +129,7 @@ func (c *Client) send(ctx context.Context, payload []byte, requestID, sessionID 
 	return c.readAnswer(a, requestID)
 }
 
-// attempt sends the request once, to the router node ip, or by hostname when ip is
+// attempt sends the request once, to the API server ip, or by hostname when ip is
 // empty, and reads the whole answer. A transport error carries how it failed.
 func (c *Client) attempt(ctx context.Context, payload []byte, requestID, sessionID, ip string) (*answer, *Error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/request", bytes.NewReader(payload))
@@ -171,7 +171,7 @@ func (c *Client) attempt(ctx context.Context, payload []byte, requestID, session
 // errNotConnected is the cause of a send whose connection was not made in time.
 var errNotConnected = errors.New("not connected")
 
-// exchange sends req, to the router node ip or by hostname when ip is empty, and
+// exchange sends req, to the API server ip or by hostname when ip is empty, and
 // reads the whole answer. It fails when no connection is made, TLS included,
 // within limit, on a transport that reports its connections (net/http's own; a
 // RoundTripper of the caller's keeps its own limits). connected reports whether one
@@ -213,7 +213,7 @@ func (c *Client) exchange(req *http.Request, ip string, limit time.Duration) (a 
 	return a, made.Load(), err
 }
 
-// nodeClients holds one HTTP client per router node, each on a clone of the
+// nodeClients holds one HTTP client per API server, each on a clone of the
 // client's transport whose dialer connects to the node's IP. The request keeps the
 // base URL, so SNI, the certificate check and Host stay the base host's, and a
 // pooled connection to one node is never used for a send meant for another.
@@ -318,8 +318,8 @@ func validPort(p string) bool {
 	return err == nil && len(p) <= 5 && p[0] >= '0' && p[0] <= '9' && n >= 1 && n <= 65535
 }
 
-// maxHeaderOrder is the longest headerOrder the service accepts.
-const maxHeaderOrder = 64
+// headerOrderLimit is the longest headerOrder the service accepts.
+const headerOrderLimit = 64
 
 func buildRequest(target string, opts *FetchOptions) (*wireRequest, error) {
 	if !httpURL(target) {
@@ -342,8 +342,8 @@ func buildRequest(target string, opts *FetchOptions) (*wireRequest, error) {
 		headers = http.Header{}
 	}
 	// The service answers 400 to a headerOrder of more than 64 names.
-	if len(opts.HeaderOrder) > maxHeaderOrder {
-		return nil, validationError("HeaderOrder supports at most %d names, got %d", maxHeaderOrder, len(opts.HeaderOrder))
+	if len(opts.HeaderOrder) > headerOrderLimit {
+		return nil, validationError("HeaderOrder supports at most %d names, got %d", headerOrderLimit, len(opts.HeaderOrder))
 	}
 	seen := make(map[string]bool, len(opts.HeaderOrder))
 	for _, name := range opts.HeaderOrder {
