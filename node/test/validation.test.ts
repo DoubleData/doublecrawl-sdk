@@ -113,16 +113,16 @@ describe('validation rejects', () => {
   });
 
   it('timeout', async () => {
-    await expect(client.fetch('https://example.com/', { timeoutMs: 10_000 })).rejects.toThrow(/150 s/);
-    await rejects('https://example.com/', { timeoutMs: 154_999 });
+    await expect(client.fetch('https://example.com/', { timeoutMs: 10_000 })).rejects.toThrow(/85 s/);
+    await rejects('https://example.com/', { timeoutMs: 89_999 });
     await rejects('https://example.com/', { timeoutMs: 2_147_483_648 });
     await rejects('https://example.com/', { timeoutMs: Infinity });
     await rejects('https://example.com/', { timeoutMs: NaN });
   });
 
-  it('not a timeoutMs of exactly 155000', async () => {
+  it('not a timeoutMs of exactly 90000', async () => {
     server.reply(targetReply('ok'));
-    await client.fetch('https://example.com/', { timeoutMs: 155_000 });
+    await client.fetch('https://example.com/', { timeoutMs: 90_000 });
     expect(server.received).toHaveLength(1);
     server.reply(targetReply('ok'));
   });
@@ -130,9 +130,9 @@ describe('validation rejects', () => {
 
 describe('client options are checked by the constructor', () => {
   const invalid: [string, ClientOptions][] = [
-    ['timeoutMs under 155000', { timeoutMs: 154_999 }],
+    ['timeoutMs under 90000', { timeoutMs: 89_999 }],
     ['timeoutMs past the timer limit', { timeoutMs: 2_147_483_648 }],
-    ['timeoutMs not a number', { timeoutMs: '165000' as never }],
+    ['timeoutMs not a number', { timeoutMs: '95000' as never }],
     ['timeoutMs NaN', { timeoutMs: NaN }],
     ['timeoutMs Infinity', { timeoutMs: Infinity }],
     ['billingTimeoutMs Infinity', { billingTimeoutMs: Infinity }],
@@ -157,7 +157,7 @@ describe('client options are checked by the constructor', () => {
   });
 
   it('a timeoutMs too short names the service budget', () => {
-    expect(() => new DoubleCrawl({ timeoutMs: 10_000 })).toThrow(/150 s/);
+    expect(() => new DoubleCrawl({ timeoutMs: 10_000 })).toThrow(/85 s/);
   });
 
   it('base urls use the same lenient check', () => {
@@ -181,6 +181,6 @@ describe('client options are checked by the constructor', () => {
   });
 
   it('valid options are accepted', () => {
-    expect(() => new DoubleCrawl({ timeoutMs: 155_000, billingTimeoutMs: 1, maxRetries: 0 })).not.toThrow();
+    expect(() => new DoubleCrawl({ timeoutMs: 90_000, billingTimeoutMs: 1, maxRetries: 0 })).not.toThrow();
   });
 });

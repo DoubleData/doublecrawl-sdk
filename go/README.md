@@ -133,7 +133,7 @@ concurrent use; create one and share it.
 | `WithBillingKey(key)` | `DOUBLECRAWL_BILLING_KEY` | | Key for `Billing()` calls |
 | `WithBaseURL(url)` | | `https://api.doublecrawl.com` | Endpoint `Fetch` sends requests to |
 | `WithBillingBaseURL(url)` | | `https://app.doublecrawl.com/api/v1` | Endpoint of the Billing API |
-| `WithTimeout(d)` | | `165 * time.Second` | Timeout of a whole `Fetch`, retries included; at least 155 s |
+| `WithTimeout(d)` | | `95 * time.Second` | Timeout of a whole `Fetch`, retries included; at least 90 s |
 | `WithBillingTimeout(d)` | | `30 * time.Second` | Timeout of a whole billing call, retries included; any positive duration |
 | `WithMaxRetries(n)` | | `1` | How many times a failed call may be retried; `0` turns retries off |
 | `WithHTTPClient(hc)` | | a plain `*http.Client` | HTTP client for every call, for your own transport, proxy or TLS settings |
@@ -142,7 +142,7 @@ An option wins over its environment variable. Keys are used without surrounding 
 counts as not given. A missing key is not an error when you create the client: the first call that needs it
 returns a `KindConfiguration` error, so a fetch-only program needs no billing key. `New` returns a
 `KindConfiguration` error for an invalid option: a base URL that is not an absolute `http` or `https` URL or
-that has a query or fragment, a timeout under 155 s, a billing timeout that is not positive, a negative retry
+that has a query or fragment, a timeout under 90 s, a billing timeout that is not positive, a negative retry
 count, or a key with a control character (the error never shows the key).
 
 With `WithHTTPClient`, the SDK never follows redirects from the service, whatever the `CheckRedirect` of your
@@ -168,7 +168,7 @@ non-ASCII characters and stray `%` signs pass. The fields of `FetchOptions`, all
 | `SessionID` | `string` | none | Send calls from one exit address, see [Sessions](#sessions) |
 | `Redirect` | `string` | `"follow"` | `"manual"` returns a redirect as the page instead of following it |
 | `RequestID` | `string` | random | Your id for the call, `[A-Za-z0-9._-]{1,128}` |
-| `Timeout` | `time.Duration` | client's | Timeout of this call, at least 155 s |
+| `Timeout` | `time.Duration` | client's | Timeout of this call, at least 90 s |
 
 ```go
 page, err := client.Fetch(ctx, "https://httpbin.org/headers", &doublecrawl.FetchOptions{
@@ -272,7 +272,7 @@ default:
 
 The SDK retries a failed call at most `WithMaxRetries` times (default `1`), only in the cases below.
 
-**`Fetch`** waits about one second, and retries only when at least 155 seconds of the call's timeout are left
+**`Fetch`** waits about one second, and retries only when at least 90 seconds of the call's timeout are left
 after the wait, and only on:
 
 - a refused connection, for any method;
@@ -280,7 +280,7 @@ after the wait, and only on:
   `500 internal_error`, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
 
-With the default 165-second timeout, a retry fits only when the first attempt failed within about 9 seconds;
+With the default 95-second timeout, a retry fits only when the first attempt failed within about 4 seconds;
 a later failure is returned as an error. A `GET` or `HEAD` whose answer was lost may still have reached the
 target.
 
@@ -299,8 +299,8 @@ Use `WithMaxRetries(0)` to turn retries off.
 
 `Fetch` and billing calls have separate timeouts, each covering the whole call with its retries and waits:
 
-- **`WithTimeout`** (default 165 seconds) is for `Fetch`. It must be at least 155 seconds, because the service
-  may spend up to 150 seconds on one request. Set it on the client, or per call with `FetchOptions.Timeout`.
+- **`WithTimeout`** (default 95 seconds) is for `Fetch`. It must be at least 90 seconds, because the service
+  may spend up to 85 seconds on one request. Set it on the client, or per call with `FetchOptions.Timeout`.
 - **`WithBillingTimeout`** (default 30 seconds) is for `Billing()` calls. It is set on the client only and can
   be any positive duration. `WithTimeout` never changes it.
 

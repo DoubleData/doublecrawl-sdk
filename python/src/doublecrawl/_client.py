@@ -198,7 +198,7 @@ class DoubleCrawl(_BaseClient):
         billing_key: Billing key; defaults to `DOUBLECRAWL_BILLING_KEY`.
         base_url: Fetch service URL.
         billing_base_url: Billing API URL.
-        timeout: Seconds a whole `fetch` may take, retries included; at least 155.
+        timeout: Seconds a whole `fetch` may take, retries included; at least 90.
         billing_timeout: Seconds a whole Billing call may take, retries included; above 0.
         max_retries: How many times a failed `fetch`, or a rate-limited or unavailable
             Billing call, may be retried; 0 or more.
@@ -208,7 +208,7 @@ class DoubleCrawl(_BaseClient):
 
     Raises:
         ConfigurationError: An option is invalid: a base URL that is not an absolute http(s)
-            URL, a `timeout` below 155, a `billing_timeout` of 0 or less, a negative
+            URL, a `timeout` below 90, a `billing_timeout` of 0 or less, a negative
             `max_retries`, or a value that is not a number.
     """
 
@@ -219,7 +219,7 @@ class DoubleCrawl(_BaseClient):
         billing_key: Optional[str] = None,
         base_url: str = DEFAULT_BASE_URL,
         billing_base_url: str = DEFAULT_BILLING_BASE_URL,
-        timeout: float = 165.0,
+        timeout: float = 95.0,
         billing_timeout: float = 30.0,
         max_retries: int = 1,
         http_client: Optional[httpx.Client] = None,
@@ -264,7 +264,7 @@ class DoubleCrawl(_BaseClient):
             session_id: Sends requests with the same id from one exit address.
             redirect: `follow` (default) or `manual`.
             request_id: Id to file the request under; random when omitted.
-            timeout: Seconds the call may take; defaults to the client's, at least 155.
+            timeout: Seconds the call may take; defaults to the client's, at least 90.
 
         Raises:
             ValidationError: An argument is invalid; nothing was sent.
@@ -357,7 +357,7 @@ class AsyncDoubleCrawl(_BaseClient):
         billing_key: Optional[str] = None,
         base_url: str = DEFAULT_BASE_URL,
         billing_base_url: str = DEFAULT_BILLING_BASE_URL,
-        timeout: float = 165.0,
+        timeout: float = 95.0,
         billing_timeout: float = 30.0,
         max_retries: int = 1,
         http_client: Optional[httpx.AsyncClient] = None,
@@ -402,7 +402,7 @@ class AsyncDoubleCrawl(_BaseClient):
             session_id: Sends requests with the same id from one exit address.
             redirect: `follow` (default) or `manual`.
             request_id: Id to file the request under; random when omitted.
-            timeout: Seconds the call may take; defaults to the client's, at least 155.
+            timeout: Seconds the call may take; defaults to the client's, at least 90.
 
         Raises:
             ValidationError: An argument is invalid; nothing was sent.

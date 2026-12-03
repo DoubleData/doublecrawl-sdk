@@ -29,8 +29,8 @@ Install commands for every SDK are under [Install](#install).
 - Languages: Node, Python, Go, PHP, Ruby and Java have the same client, `Page`, error classes and Billing API.
   Every SDK replays one shared set of recorded answers in its tests.
 - Retries: by default one retry, for a refused connection, for a `502 target_unreached` the service marks for an
-  immediate retry, and for a `GET` or `HEAD` whose answer was lost or that met a server error. A retry needs 155
-  seconds of the call's timeout left, so with the default 165 seconds only a failure in about the first 9 seconds
+  immediate retry, and for a `GET` or `HEAD` whose answer was lost or that met a server error. A retry needs 90
+  seconds of the call's timeout left, so with the default 95 seconds only a failure in about the first 4 seconds
   is retried. Other failures are returned with the service's advice on when to ask again. Set the maximum to 0 to
   turn retries off.
 - Dependencies: Node, Go and Ruby use their standard library only. Python uses httpx and pydantic, PHP uses
@@ -208,11 +208,11 @@ has its `request_id`, to look the call up in the console.
 
 Every SDK raises one error class per failure (`AuthenticationError`, `InsufficientCreditsError`,
 `RateLimitError`, …) under one base class, checks arguments before sending so a bad URL is never sent, retries
-at most once by default, and gives `fetch` a 165-second timeout that cannot go below 155 seconds. Each guide has
+at most once by default, and gives `fetch` a 95-second timeout that cannot go below 90 seconds. Each guide has
 the full table in its language's spelling: [Node](./node#errors) · [Python](./python#errors) · [Go](./go#errors) ·
 [PHP](./php#errors) · [Ruby](./ruby#errors) · [Java](./java#errors).
 
-With the default 165-second timeout, a retry fits only when the first attempt failed within about 9 seconds;
+With the default 95-second timeout, a retry fits only when the first attempt failed within about 4 seconds;
 a later failure is returned as an error. A `GET` or `HEAD` whose answer was lost may still have reached the
 target. To turn retries off, set the maximum to 0: `maxRetries: 0` (Node, PHP), `max_retries=0`
 (Python), `max_retries: 0` (Ruby), `WithMaxRetries(0)` (Go) or `maxRetries(0)` (Java).

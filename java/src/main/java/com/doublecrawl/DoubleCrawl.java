@@ -52,7 +52,7 @@ public final class DoubleCrawl implements AutoCloseable {
         timeout = b.timeout;
         maxRetries = b.maxRetries;
         ownsHttp = b.httpClient == null;
-        // The service answers within its own 150 s budget, so the call timeout governs instead of
+        // The service answers within its own 85 s budget, so the call timeout governs instead of
         // the read timeout. Redirects belong to the target and are relayed, never followed here.
         http =
                 (ownsHttp ? new OkHttpClient.Builder() : b.httpClient.newBuilder())
@@ -281,7 +281,7 @@ public final class DoubleCrawl implements AutoCloseable {
         private String billingKey;
         private String baseUrl = "https://api.doublecrawl.com";
         private String billingBaseUrl = "https://app.doublecrawl.com/api/v1";
-        private Duration timeout = Duration.ofSeconds(165);
+        private Duration timeout = Duration.ofSeconds(95);
         private Duration billingTimeout = Duration.ofSeconds(30);
         private int maxRetries = 1;
         private OkHttpClient httpClient;
@@ -328,8 +328,8 @@ public final class DoubleCrawl implements AutoCloseable {
         }
 
         /**
-         * @param timeout time for a whole fetch call, retries included, from 155 seconds to 24
-         *     hours; defaults to 165 seconds
+         * @param timeout time for a whole fetch call, retries included, from 90 seconds to 24
+         *     hours; defaults to 95 seconds
          * @return this builder
          */
         public Builder timeout(Duration timeout) {
@@ -349,7 +349,7 @@ public final class DoubleCrawl implements AutoCloseable {
 
         /**
          * Fetch retries happen only when the target was not reached, the service says it is worth
-         * trying again now, and at least 155 s of the call's timeout would remain after the 1 s
+         * trying again now, and at least 90 s of the call's timeout would remain after the 1 s
          * wait. Billing retries happen on 429 and 503.
          *
          * @param maxRetries how many times a failed call may be retried; defaults to 1
@@ -379,7 +379,7 @@ public final class DoubleCrawl implements AutoCloseable {
 
         /**
          * @return the client
-         * @throws ConfigurationException when an option is invalid: a timeout under 155 seconds, a
+         * @throws ConfigurationException when an option is invalid: a timeout under 90 seconds, a
          *     billing timeout that is not positive, a negative {@code maxRetries}, a base URL that
          *     is not an http or https URL with a host, or a key with characters a header cannot
          *     carry

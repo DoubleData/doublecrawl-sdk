@@ -53,8 +53,8 @@ from .conftest import KEY, Call, Fetch, Recorder, answer, closed_port_url, route
         ("country", {"country": "DEU"}),
         ("redirect", {"redirect": "error"}),
         ("timeout", {"timeout": 10}),
-        ("timeout", {"timeout": 154.999}),
-        ("timeout", {"timeout": "165"}),
+        ("timeout", {"timeout": 89.999}),
+        ("timeout", {"timeout": "95"}),
         ("timeout", {"timeout": float("nan")}),
         ("timeout", {"timeout": float("inf")}),
     ],
@@ -65,15 +65,15 @@ def test_validation_rejects(name: str, kwargs: dict[str, Any], fetch: Fetch) -> 
         fetch(recorder, **{"url": "https://example.com/", **kwargs})
     assert recorder.requests == []
     if name == "timeout":
-        assert "150 s" in str(err.value)
+        assert "85 s" in str(err.value)
 
 
 @pytest.mark.parametrize(
     "options",
     [
         {"timeout": 20},
-        {"timeout": 154.999},
-        {"timeout": "165"},
+        {"timeout": 89.999},
+        {"timeout": "95"},
         {"timeout": float("nan")},
         {"timeout": float("inf")},
         {"billing_timeout": 0},
@@ -93,9 +93,9 @@ def test_client_options_validated(options: dict[str, Any]) -> None:
 
 
 @pytest.mark.parametrize(
-    "where", [{"options": {"timeout": 155}}, {"timeout": 155}], ids=["client", "call"]
+    "where", [{"options": {"timeout": 90}}, {"timeout": 90}], ids=["client", "call"]
 )
-def test_timeout_of_exactly_155_accepted(where: dict[str, Any], fetch: Fetch) -> None:
+def test_timeout_of_exactly_90_accepted(where: dict[str, Any], fetch: Fetch) -> None:
     recorder = Recorder()
     fetch(recorder, **where)
     assert len(recorder.requests) == 1

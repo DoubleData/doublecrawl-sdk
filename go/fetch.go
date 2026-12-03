@@ -34,7 +34,7 @@ type FetchOptions struct {
 	Redirect string
 	// RequestID identifies the call: 1 to 128 of [A-Za-z0-9._-]; the default is 32 random hex digits.
 	RequestID string
-	// Timeout overrides the client's timeout for this call; at least 155 s.
+	// Timeout overrides the client's timeout for this call; at least 90 s.
 	Timeout time.Duration
 }
 

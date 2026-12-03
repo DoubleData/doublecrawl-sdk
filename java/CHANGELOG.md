@@ -13,5 +13,5 @@
   retries the service asks for, always within the call's timeout.
 - Billing API: `balance()`, `usage()`, `invoices()`, `keys()` and `agents()`, as immutable types with `long`
   credits, `Instant` timestamps and `LocalDate` days, and retries on `429`/`503`.
-- Separate `timeout` (fetch, default 165 s) and `billingTimeout` (billing, default 30 s).
+- Separate `timeout` (fetch, default 95 s) and `billingTimeout` (billing, default 30 s).
 - Java 11 or newer, module name `com.doublecrawl`; depends on OkHttp 4.12 and Jackson 2.13 or newer.

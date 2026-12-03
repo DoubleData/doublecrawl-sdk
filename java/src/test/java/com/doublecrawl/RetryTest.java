@@ -268,7 +268,7 @@ class RetryTest {
                 () ->
                         client.fetch(
                                 FetchRequest.builder("https://example.com/")
-                                        .timeout(Duration.ofSeconds(160))
+                                        .timeout(Duration.ofSeconds(95))
                                         .build()));
         assertEquals(1, server.getRequestCount());
     }

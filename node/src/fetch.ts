@@ -33,7 +33,7 @@ export interface FetchOptions {
   redirect?: 'follow' | 'manual' | undefined;
   /** Request id (`[A-Za-z0-9._-]{1,128}`), default a random 32-hex id. */
   requestId?: string | undefined;
-  /** Timeout for the whole call in milliseconds, at least 155000. Defaults to the client's. */
+  /** Timeout for the whole call in milliseconds, at least 90000. Defaults to the client's. */
   timeoutMs?: number | undefined;
   /** Aborts the call; it then rejects with the signal's reason. */
   signal?: AbortSignal | undefined;
@@ -51,8 +51,8 @@ export interface FetchConfig {
 const TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const ID = /^[A-Za-z0-9._-]{1,128}$/;
 const COUNTRY = /^[A-Za-z]{2}$/;
-/** The shortest fetch timeout: the service spends up to 150 s per request. */
-export const MIN_TIMEOUT_MS = 155_000;
+/** The shortest fetch timeout: the service spends up to 85 s per request. */
+export const MIN_TIMEOUT_MS = 90_000;
 const RETRY_DELAY_MS = 1000;
 
 /** Validates the call, sends it with retries and reads the answer; backs `DoubleCrawl.fetch`. */
@@ -63,7 +63,7 @@ export async function fetchPage(config: FetchConfig, url: string, options: Fetch
   checkId('requestId', options.requestId);
   if (!(timeoutMs >= MIN_TIMEOUT_MS)) {
     throw new ValidationError(
-      `timeoutMs must be at least ${MIN_TIMEOUT_MS}: the service spends up to 150 s per request, got ${timeoutMs}`,
+      `timeoutMs must be at least ${MIN_TIMEOUT_MS}: the service spends up to 85 s per request, got ${timeoutMs}`,
     );
   }
   const deadline = deadlineIn('timeoutMs', timeoutMs);

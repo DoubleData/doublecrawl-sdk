@@ -12,5 +12,5 @@
   retries the service asks for, always within the call's timeout.
 - Billing API through `Client.Billing()`: `Balance`, `Usage`, `Invoices`, `Keys` and `Agents`, with credits as
   `int64`, timestamps as `time.Time` and retries on `429`/`503`.
-- Separate `WithTimeout` (fetch, default 165 s) and `WithBillingTimeout` (billing, default 30 s).
+- Separate `WithTimeout` (fetch, default 95 s) and `WithBillingTimeout` (billing, default 30 s).
 - Go 1.23 or newer; standard library only.

@@ -209,7 +209,7 @@ func TestNoRetryWhenUnderFloor(t *testing.T) {
 	slow := internalError()
 	slow.delay = 6 * time.Second
 	srv, rec := sequence(t, slow, deliveredAnswer())
-	_, err := newClient(t, srv, doublecrawl.WithTimeout(160*time.Second)).Fetch(context.Background(), "https://example.com/", nil)
+	_, err := newClient(t, srv, doublecrawl.WithTimeout(95*time.Second)).Fetch(context.Background(), "https://example.com/", nil)
 	if !errors.Is(err, doublecrawl.ErrServer) {
 		t.Errorf("want server error, got %v", err)
 	}

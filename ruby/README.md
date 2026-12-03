@@ -86,7 +86,7 @@ puts "#{balance.total} credits left"
 | `billing_key:` | `DOUBLECRAWL_BILLING_KEY` | | Key for `billing.*` |
 | `base_url:` | | `"https://api.doublecrawl.com"` | Endpoint `fetch` sends requests to |
 | `billing_base_url:` | | `"https://app.doublecrawl.com/api/v1"` | Endpoint of the Billing API |
-| `timeout:` | | `165` | Seconds a whole `fetch` may take, retries included; at least `155` |
+| `timeout:` | | `95` | Seconds a whole `fetch` may take, retries included; at least `90` |
 | `billing_timeout:` | | `30` | Seconds a whole billing call may take, retries included; any finite positive number |
 | `max_retries:` | | `1` | How many times a failed call may be retried |
 
@@ -106,7 +106,7 @@ so a fetch-only program needs no billing key.
 The other options are checked when you build the client: `Client.new` raises `ConfigurationError` when
 `base_url:` or `billing_base_url:` is not an absolute `http://` or `https://` URL with a host and, if given, a
 port from 1 to 65535 (ASCII only, valid percent-escapes, no query or fragment), `timeout:` is not a finite
-number of at least 155, `billing_timeout:` is not a finite number above 0, `max_retries:` is not an `Integer` of
+number of at least 90, `billing_timeout:` is not a finite number above 0, `max_retries:` is not an `Integer` of
 0 or more, or a key contains whitespace or control characters. Whitespace around a key is dropped first, so a
 key read from a file with a trailing newline works.
 
@@ -134,7 +134,7 @@ unchanged. The other arguments are keywords:
 | `session_id:` | `String` | `nil` | Send calls from one exit address, see [Sessions](#sessions) |
 | `redirect:` | `"follow"` or `"manual"` | `nil` (follows redirects) | `"manual"` returns a redirect as the page instead of following it |
 | `request_id:` | `String` | random | Your id for the call, `[A-Za-z0-9._-]{1,128}` |
-| `timeout:` | `Numeric` | the client's | Seconds this call may take, at least `155` |
+| `timeout:` | `Numeric` | the client's | Seconds this call may take, at least `90` |
 
 ```ruby
 require "doublecrawl"
@@ -231,7 +231,7 @@ end
 
 The SDK retries a failed call at most `max_retries:` times (default `1`), only in the cases below.
 
-**`fetch`** waits about one second, and retries only when at least 155 seconds of the call's timeout are left
+**`fetch`** waits about one second, and retries only when at least 90 seconds of the call's timeout are left
 after the wait, and only on:
 
 - a refused connection, for any method;
@@ -239,7 +239,7 @@ after the wait, and only on:
   `500 internal_error`, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
 
-With the default 165-second timeout, a retry fits only when the first attempt failed within about 9 seconds;
+With the default 95-second timeout, a retry fits only when the first attempt failed within about 4 seconds;
 a later failure is returned as an error. A `GET` or `HEAD` whose answer was lost may still have reached the
 target.
 
@@ -256,8 +256,8 @@ Set `max_retries: 0` to turn retries off.
 
 `fetch` and billing calls have separate timeouts, each covering the whole call with its retries and waits:
 
-- **`timeout:`** (default 165 seconds) is for `fetch`. It must be at least 155 seconds, because the service may
-  spend up to 150 seconds on one request. Set it on the client or per call.
+- **`timeout:`** (default 95 seconds) is for `fetch`. It must be at least 90 seconds, because the service may
+  spend up to 85 seconds on one request. Set it on the client or per call.
 - **`billing_timeout:`** (default 30 seconds) is for `billing.*` calls. It is set on the client only and can be
   any positive number of seconds. `timeout:` never changes it.
 

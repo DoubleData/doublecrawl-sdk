@@ -8,7 +8,7 @@
 // has its own timeout (WithBillingTimeout, default 30 s).
 //
 // A Fetch is retried (WithMaxRetries, default 1) only on failures safe to repeat at
-// once, and only while 155 s of its timeout remain; otherwise Error.RetryAfter and
+// once, and only while 90 s of its timeout remain; otherwise Error.RetryAfter and
 // Page.RetryAfter carry the service's advice on when to ask again.
 //
 //	client, err := doublecrawl.New() // key from DOUBLECRAWL_API_KEY

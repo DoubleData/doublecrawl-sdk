@@ -151,7 +151,7 @@ def test_no_retry_when_under_floor(
         return recorder(request)
 
     with pytest.raises(ServerError):
-        fetch(slow, timeout=160)
+        fetch(slow, timeout=95)
     assert len(recorder.requests) == attempts
 
 
@@ -162,7 +162,7 @@ def test_deadline_spans_retries(fetch: Fetch, clock: Clock) -> None:
         clock.now += 2
         return recorder(request)
 
-    fetch(slow, timeout=165)
+    fetch(slow, timeout=95)
     first, second = (r.extensions["timeout"] for r in recorder.requests)
-    assert first == dict.fromkeys(("connect", "read", "write", "pool"), 165)
-    assert second["read"] == pytest.approx(165 - 2 - clock.sleeps[0])
+    assert first == dict.fromkeys(("connect", "read", "write", "pool"), 95)
+    assert second["read"] == pytest.approx(95 - 2 - clock.sleeps[0])

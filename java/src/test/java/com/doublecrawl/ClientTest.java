@@ -51,8 +51,8 @@ class ClientTest {
     void testClientOptionsConfigurationError() {
         Map<String, UnaryOperator<DoubleCrawl.Builder>> bad =
                 Map.of(
-                        "timeout under 155 s",
-                        b -> b.timeout(Duration.ofMillis(154_999)),
+                        "timeout under 90 s",
+                        b -> b.timeout(Duration.ofMillis(89_999)),
                         "null timeout",
                         b -> b.timeout(null),
                         "zero billingTimeout",
@@ -81,15 +81,15 @@ class ClientTest {
     }
 
     @Test
-    void testTimeoutOfExactly155Accepted() {
+    void testTimeoutOfExactly90Accepted() {
         delivered();
         delivered();
         try (DoubleCrawl client =
-                builder(Map.of()).apiKey("ddr_test_key").timeout(Duration.ofSeconds(155)).build()) {
+                builder(Map.of()).apiKey("ddr_test_key").timeout(Duration.ofSeconds(90)).build()) {
             client.fetch("https://example.com/");
             client.fetch(
                     FetchRequest.builder("https://example.com/")
-                            .timeout(Duration.ofSeconds(155))
+                            .timeout(Duration.ofSeconds(90))
                             .build());
         }
         assertEquals(2, server.getRequestCount());

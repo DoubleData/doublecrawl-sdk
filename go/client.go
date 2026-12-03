@@ -14,10 +14,10 @@ const Version = "0.1.0" // x-release-please-version
 const (
 	defaultBaseURL        = "https://api.doublecrawl.com"
 	defaultBillingBaseURL = "https://app.doublecrawl.com/api/v1"
-	defaultTimeout        = 165 * time.Second
+	defaultTimeout        = 95 * time.Second
 	defaultBillingTimeout = 30 * time.Second
-	// minTimeout leaves room for the up to 150 s the service spends on one request.
-	minTimeout = 155 * time.Second
+	// minTimeout leaves room for the up to 85 s the service spends on one request.
+	minTimeout = 90 * time.Second
 	userAgent  = "doublecrawl-sdk-go/" + Version
 )
 
@@ -62,7 +62,7 @@ func WithBaseURL(u string) Option { return func(c *Client) { c.baseURL = u } }
 // without a query or fragment.
 func WithBillingBaseURL(u string) Option { return func(c *Client) { c.billingBaseURL = u } }
 
-// WithTimeout sets the time one Fetch may take, retries included; the default is 165 s, the minimum 155 s.
+// WithTimeout sets the time one Fetch may take, retries included; the default is 95 s, the minimum 90 s.
 func WithTimeout(d time.Duration) Option { return func(c *Client) { c.timeout = d } }
 
 // WithBillingTimeout sets the time one Billing call may take, retries included; the
@@ -80,7 +80,7 @@ func WithHTTPClient(hc *http.Client) Option { return func(c *Client) { c.httpCli
 
 // New returns a Client. It returns a KindConfiguration error for an invalid option:
 // a base URL that is not an absolute http or https URL without a query or fragment,
-// a timeout under 155 s, a billing timeout that is not positive, or a negative retry
+// a timeout under 90 s, a billing timeout that is not positive, or a negative retry
 // count, or a key with a control character. A missing key is reported when its API
 // is first called, not here.
 func New(opts ...Option) (*Client, error) {
@@ -125,7 +125,7 @@ func New(opts ...Option) (*Client, error) {
 
 // noRedirects returns a copy of hc (or of a default client) that hands redirects back
 // unfollowed, since a 3xx from the service is the target's answer, and that has no
-// timeout of its own, since one under 155 s would cut calls the service may hold that long.
+// timeout of its own, since one under 90 s would cut calls the service may hold that long.
 func noRedirects(hc *http.Client) *http.Client {
 	var out http.Client
 	if hc != nil {
@@ -136,10 +136,10 @@ func noRedirects(hc *http.Client) *http.Client {
 	return &out
 }
 
-// checkTimeout returns an error of the given kind for a fetch timeout under 155 s.
+// checkTimeout returns an error of the given kind for a fetch timeout under 90 s.
 func checkTimeout(d time.Duration, kind Kind) error {
 	if d < minTimeout {
-		return &Error{Kind: kind, Message: fmt.Sprintf("timeout must be at least 155 s, got %v: the service spends up to 150 s per request", d)}
+		return &Error{Kind: kind, Message: fmt.Sprintf("timeout must be at least 90 s, got %v: the service spends up to 85 s per request", d)}
 	}
 	return nil
 }

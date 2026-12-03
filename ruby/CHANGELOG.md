@@ -11,5 +11,5 @@
   retries the service asks for, always within the call's timeout.
 - Billing API: `balance`, `usage`, `invoices`, `keys` and `agents` as frozen structs, with credits as
   `Integer`s, timestamps as UTC `Time`s, days as `Date`s and retries on `429`/`503`.
-- Separate `timeout:` (fetch, default 165 s) and `billing_timeout:` (billing, default 30 s).
+- Separate `timeout:` (fetch, default 95 s) and `billing_timeout:` (billing, default 30 s).
 - Ruby 3.0 or newer; no runtime dependencies.

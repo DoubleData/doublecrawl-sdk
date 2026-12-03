@@ -100,7 +100,7 @@ console.log(`${balance.total} credits left`);
 | `billingKey` | `DOUBLECRAWL_BILLING_KEY` | | Key for `billing.*` |
 | `baseUrl` | | `https://api.doublecrawl.com` | Endpoint `fetch` sends requests to |
 | `billingBaseUrl` | | `https://app.doublecrawl.com/api/v1` | Endpoint of the Billing API |
-| `timeoutMs` | | `165000` | Timeout of a whole `fetch` call, retries included; from `155000` to `2147483647` |
+| `timeoutMs` | | `95000` | Timeout of a whole `fetch` call, retries included; from `90000` to `2147483647` |
 | `billingTimeoutMs` | | `30000` | Timeout of a whole billing call, retries included; greater than `0`, at most `2147483647` |
 | `maxRetries` | | `1` | How many times a failed call may be retried |
 
@@ -131,7 +131,7 @@ authority are checked; the path, query and fragment are sent exactly as you wrot
 | `sessionId` | `string` | none | Send calls from one exit address, see [Sessions](#sessions) |
 | `redirect` | `'follow' \| 'manual'` | `'follow'` | `'manual'` returns a redirect as the page instead of following it |
 | `requestId` | `string` | random | Your id for the call, `[A-Za-z0-9._-]{1,128}` |
-| `timeoutMs` | `number` | client's | Timeout of this call, from `155000` to `2147483647` |
+| `timeoutMs` | `number` | client's | Timeout of this call, from `90000` to `2147483647` |
 | `signal` | `AbortSignal` | none | Cancels the call |
 
 ```js
@@ -242,7 +242,7 @@ try {
 
 The SDK retries a failed call at most `maxRetries` times (default `1`), only in the cases below.
 
-**`fetch`** waits about one second, and retries only when at least 155 seconds of the call's timeout are left
+**`fetch`** waits about one second, and retries only when at least 90 seconds of the call's timeout are left
 after the wait, and only on:
 
 - a refused connection, for any method;
@@ -250,7 +250,7 @@ after the wait, and only on:
   `500 internal_error`, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
 
-With the default 165-second timeout, a retry fits only when the first attempt failed within about 9 seconds;
+With the default 95-second timeout, a retry fits only when the first attempt failed within about 4 seconds;
 a later failure is returned as an error. A `GET` or `HEAD` whose answer was lost may still have reached the
 target.
 
@@ -268,8 +268,8 @@ Set `maxRetries: 0` to turn retries off.
 
 `fetch` and billing calls have separate timeouts, each covering the whole call with its retries and waits:
 
-- **`timeoutMs`** (default 165 seconds) is for `fetch`. It must be at least 155 seconds, because the service may
-  spend up to 150 seconds on one request. Set it on the client or per call.
+- **`timeoutMs`** (default 95 seconds) is for `fetch`. It must be at least 90 seconds, because the service may
+  spend up to 85 seconds on one request. Set it on the client or per call.
 - **`billingTimeoutMs`** (default 30 seconds) is for `billing.*` calls. It is set on the client only and can be
   any positive number of milliseconds. `timeoutMs` never changes it.
 

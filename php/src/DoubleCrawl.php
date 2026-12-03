@@ -28,8 +28,8 @@ final class DoubleCrawl
     /** Where billing calls go unless billingBaseUrl says otherwise. */
     public const DEFAULT_BILLING_BASE_URL = 'https://app.doublecrawl.com/api/v1';
 
-    private const MIN_TIMEOUT = 155.0;
-    private const TIMEOUT_RULE = 'timeout must be finite and at least 155 s: the service spends up to 150 s per request';
+    private const MIN_TIMEOUT = 90.0;
+    private const TIMEOUT_RULE = 'timeout must be finite and at least 90 s: the service spends up to 85 s per request';
     /** Decoded bodies larger than this are kept as sent, so a small hostile body cannot exhaust memory. */
     // zlib peaks near twice this while decoding; stream through inflate_add() if pages this large matter.
     private const MAX_DECODED_BYTES = 16 << 20;
@@ -50,7 +50,7 @@ final class DoubleCrawl
      *     the same way
      * @param string $baseUrl DoubleCrawl API base URL, without a query or fragment
      * @param string $billingBaseUrl Billing API base URL, without a query or fragment
-     * @param float $timeout seconds for a whole fetch call, retries included; at least 155
+     * @param float $timeout seconds for a whole fetch call, retries included; at least 90
      * @param float $billingTimeout seconds for a whole billing call, retries included; more than 0
      * @param int $maxRetries how many times a failed call may be retried; 0 or more
      * @param ?ClientInterface $httpClient Guzzle client to send requests with. Every request the SDK sends
@@ -69,7 +69,7 @@ final class DoubleCrawl
         ?string $billingKey = null,
         string $baseUrl = self::DEFAULT_BASE_URL,
         string $billingBaseUrl = self::DEFAULT_BILLING_BASE_URL,
-        private readonly float $timeout = 165.0,
+        private readonly float $timeout = 95.0,
         float $billingTimeout = 30.0,
         private readonly int $maxRetries = 1,
         ?ClientInterface $httpClient = null,
@@ -111,7 +111,7 @@ final class DoubleCrawl
      * @param ?string $sessionId sends requests with the same id from one exit address
      * @param ?string $redirect `follow` (default) or `manual`
      * @param ?string $requestId id for this request; a random one when omitted
-     * @param ?float $timeout seconds for this call, at least 155; defaults to the client's
+     * @param ?float $timeout seconds for this call, at least 90; defaults to the client's
      *
      * @throws ValidationException when an argument is invalid; nothing is sent
      * @throws ConfigurationException when no API key is set

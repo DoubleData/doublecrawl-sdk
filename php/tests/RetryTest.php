@@ -187,7 +187,7 @@ final class RetryTest extends TestCase
 
         $this->expectException(ServerException::class);
         try {
-            $client->fetch('https://example.com/', timeout: 160.0);
+            $client->fetch('https://example.com/', timeout: 95.0);
         } finally {
             self::assertCount(1, $this->history);
         }
@@ -227,8 +227,8 @@ final class RetryTest extends TestCase
             $client = new DoubleCrawl(apiKey: 'ddr_test_key', baseUrl: $address, httpClient: $http);
 
             // The caller's pooled connection is #1; a connection that answered once could have died since and would be re-sent on.
-            self::assertSame('2', $client->fetch('https://example.com/', method: 'POST', timeout: 155.0)->header('X-Connection'));
-            self::assertSame('3', $client->fetch('https://example.com/', method: 'POST', timeout: 155.0)->header('X-Connection'));
+            self::assertSame('2', $client->fetch('https://example.com/', method: 'POST', timeout: 90.0)->header('X-Connection'));
+            self::assertSame('3', $client->fetch('https://example.com/', method: 'POST', timeout: 90.0)->header('X-Connection'));
         } finally {
             proc_terminate($process);
             proc_close($process);
