@@ -223,16 +223,19 @@ module DoubleCrawl
       answer(response, idempotent)
     end
 
-    # A refused connection, for any method; a broken one for GET and HEAD. No usable router node, as its last
-    # node's error would be, and as a refused connection when no node was tried.
+    # A refused connection, for any method; a broken one, or one not made in time, for GET and HEAD. No usable
+    # router node, as its last node's error would be, and as a refused connection when no node was tried. Never a
+    # call that ran out of time.
     def retry_connection?(error, idempotent)
+      return false if error.is_a?(APITimeoutError)
+
       if error.is_a?(APIUnavailableError)
         return error.cause.is_a?(APIConnectionError) ? retry_connection?(error.cause, idempotent) : true
       end
 
       case error.cause
       when Errno::ECONNREFUSED then true
-      when Errno::ECONNRESET, Errno::EPIPE, EOFError then idempotent
+      when Errno::ECONNRESET, Errno::EPIPE, EOFError, Net::OpenTimeout then idempotent
       else false
       end
     end

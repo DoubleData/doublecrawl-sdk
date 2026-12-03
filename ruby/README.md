@@ -108,9 +108,9 @@ so a fetch-only program needs no billing key.
 The other options are checked when you build the client: `Client.new` raises `ConfigurationError` when
 `base_url:` or `billing_base_url:` is not an absolute `http://` or `https://` URL with a host and, if given, a
 port from 1 to 65535 (ASCII only, valid percent-escapes, no query or fragment), `timeout:` is not a finite
-number of at least 90, `billing_timeout:` is not a finite number above 0, `max_retries:` is not an `Integer` of
-0 or more, `nodes:` is not an `Array` of IPv4 addresses, or a key contains whitespace or control characters. Whitespace around a key is dropped first, so a
-key read from a file with a trailing newline works.
+number of at least 90, `billing_timeout:` is not a finite number above 0, `max_retries:` is not an `Integer`
+of 0 or more, `nodes:` is not an `Array` of IPv4 addresses, or a key contains whitespace or control
+characters. Whitespace around a key is dropped first, so a key read from a file with a trailing newline works.
 
 A client can be shared across threads. Each call opens and closes its own connection. The router-node state
 of a client (see [Router nodes](#router-nodes)) is guarded by a lock.
@@ -240,8 +240,8 @@ after the wait, and only on:
 - a refused connection, for any method;
 - no usable router node (`APIUnavailableError`), as its last node's error would be, and for any method when no
   node was tried;
-- a connection that broke off before the answer, a 5xx from something other than the service, or a
-  `500 internal_error`, for `GET` and `HEAD` only;
+- a connection that broke off before the answer or was not made within 5 seconds, a 5xx from something other
+  than the service, or a `500 internal_error`, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
 
 With the default 95-second timeout, a retry fits only when the first attempt failed within about 4 seconds;

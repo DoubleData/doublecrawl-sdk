@@ -72,6 +72,29 @@ class RetryTest < Minitest::Test
     assert_equal 1, @requests.size
   end
 
+  def test_retry_get_whose_connect_timed_out
+    not_connected = lambda do |*, **|
+      raise Net::OpenTimeout
+    rescue Net::OpenTimeout
+      error = DoubleCrawl::APIConnectionError.new("could not reach DoubleCrawl: not connected within 5 s")
+      error.failure = :connect
+      raise error
+    end
+    original = DoubleCrawl::Wire.method(:transmit)
+    {"GET" => 2, "POST" => 1}.each do |method, attempts|
+      sent = 0
+      with_transmit(->(*args, **options) { ((sent += 1) == 1) ? not_connected.call : original.call(*args, **options) }) do
+        stub_answers(:post, ROUTER, DELIVERED)
+        if attempts == 1
+          assert_raises(DoubleCrawl::APIConnectionError) { fetch(method: method, timeout: 200) }
+        else
+          assert_equal "ok", fetch(method: method, timeout: 200).text
+        end
+      end
+      assert_equal attempts, sent, method
+    end
+  end
+
   def test_retry_connection_refused
     closed = TCPServer.new("127.0.0.1", 0)
     port = closed.addr[1]
@@ -145,5 +168,16 @@ class RetryTest < Minitest::Test
 
   def cases
     contract("fixtures.json")["cases"]
+  end
+
+  # Replaces Wire.transmit with +impl+ for the block.
+  def with_transmit(impl)
+    original = DoubleCrawl::Wire.method(:transmit)
+    DoubleCrawl::Wire.singleton_class.send(:remove_method, :transmit)
+    DoubleCrawl::Wire.define_singleton_method(:transmit, &impl)
+    yield
+  ensure
+    DoubleCrawl::Wire.singleton_class.send(:remove_method, :transmit)
+    DoubleCrawl::Wire.define_singleton_method(:transmit, original)
   end
 end

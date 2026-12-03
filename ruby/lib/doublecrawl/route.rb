@@ -61,9 +61,12 @@ module DoubleCrawl
       exempt = call.first_send
       last = call.previous
       loop do
+        generation = @lock.synchronize { @generation }
+        tried = []
         order.each do |ip|
           unavailable(below_floor, last) if !exempt && call.deadline - @now.call < Client::MIN_TIMEOUT
           exempt = false
+          tried << ip
           begin
             out = yield(ip)
           rescue APIConnectionError => e
@@ -76,7 +79,9 @@ module DoubleCrawl
           @lock.synchronize { @selector.succeeded(ip) }
           return out
         end
-        order = wait(call, last)
+        # A send after a wait is never the call's first: the floor applies.
+        exempt = false
+        order = wait(call, last, tried, generation)
       end
     end
 
@@ -99,25 +104,33 @@ module DoubleCrawl
       end
     end
 
-    # Waits for a backoff to end, the set to change or a node to answer +/nodes+, then returns every node. A wait
-    # that runs out with the floor left returns the nodes that never acted on a call; otherwise +unavailable+.
-    def wait(call, last)
+    # Waits for a backoff to end, the set to change or a node to answer +/nodes+ since +generation+ (taken before
+    # the call's last pass), then returns every node. A wait that runs out with the floor left returns the nodes
+    # that never acted on a call; otherwise +unavailable+.
+    #
+    # Before any wait, only a usable node that the last pass did not try (+tried+) returns at once: a node it tried
+    # waits for a release even when another call's success made it usable again, or the call would go round the
+    # nodes, opening connects, until its floor.
+    def wait(call, last, tried, generation)
       @lock.synchronize do
         now = @now.call
         ends = [now + QUEUE_WAIT, call.deadline - Client::MIN_TIMEOUT - FLOOR_MARGIN].min
         unavailable(below_floor, last) if ends <= now
         unavailable("#{QUEUE_MAX} calls already wait for one", last) if @waiting >= QUEUE_MAX
         @waiting += 1
-        generation = @generation
+        waited = false
         begin
           loop do
             refresh
-            return @selector.all(call.session_id) if @generation != generation || !@selector.order(nil).empty?
+            usable = @selector.order(nil)
+            usable -= tried unless waited
+            return @selector.all(call.session_id) if @generation != generation || !usable.empty?
 
             now = @now.call
             break if now >= ends
 
             @released.wait(@lock, [ends, @selector.next_expiry || ends].min - now)
+            waited = true
           end
           if call.deadline - @now.call >= Client::MIN_TIMEOUT
             probe = @selector.probeable(call.session_id)

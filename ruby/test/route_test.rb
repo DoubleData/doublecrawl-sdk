@@ -123,6 +123,27 @@ class RouteTest < Minitest::Test
     end
   end
 
+  # A node this call failed that another call's success makes usable again does not send the call round the nodes
+  # again at once: each pass waits for a backoff end.
+  def test_queue_does_not_spin_on_nodes_this_pass_tried
+    with_const(DoubleCrawl::Selector, :BACKOFF, [0.05, 0.1]) do
+      route = route([A, B])
+      fake = nil
+      # Another call's success on the node this pass tried before this one.
+      refused_after = lambda do |other|
+        lambda do
+          selector(route).succeeded(other) if fake.sent.size > 1
+          refused
+        end
+      end
+      fake = Fake.new(A => Array.new(3) { refused_after.call(B) }, B => Array.new(3) { refused_after.call(A) })
+      started = clock
+      assert_match(/\Aok /, deliver(route, fake, "s"))
+      assert_equal 7, fake.sent.size
+      assert_operator clock - started, :>=, 0.1
+    end
+  end
+
   def test_s9_queue_full_fails_at_once
     with_const(DoubleCrawl::Route, :QUEUE_MAX, 1) do
       with_const(DoubleCrawl::Route, :QUEUE_WAIT, 0.5) do
@@ -388,7 +409,7 @@ class RouteTest < Minitest::Test
       nil => [true, true],
       Errno::ECONNREFUSED.new => [true, true],
       Errno::ECONNRESET.new => [false, true],
-      Net::OpenTimeout.new => [false, false],
+      Net::OpenTimeout.new => [false, true],
       OpenSSL::SSL::SSLError.new("certificate verify failed") => [false, false]
     }.each do |cause, (post, get)|
       last = cause && failure(:connect, cause)
@@ -458,7 +479,7 @@ class RouteTest < Minitest::Test
       hung = hung_server
       started = clock
       error = assert_raises(DoubleCrawl::APIConnectionError) do
-        client(base_url: "https://127.0.0.1:#{hung[:port]}").fetch("https://example.com/")
+        client(base_url: "https://127.0.0.1:#{hung[:port]}", max_retries: 0).fetch("https://example.com/")
       end
       assert_operator clock - started, :<, 1
       assert_instance_of DoubleCrawl::APIConnectionError, error
