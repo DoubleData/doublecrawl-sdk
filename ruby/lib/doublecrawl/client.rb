@@ -34,8 +34,8 @@ module DoubleCrawl
     # @param max_retries [Integer] 0 or more: how often a failed call is retried. For fetch only these failures are, and
     #   only while at least 90 s of the timeout remain after a 1 s pause: connection refused; for GET and HEAD
     #   also a reset connection, a 5xx without X-DD-Answered-By, or the service's own 500; +502 target_unreached+
-    #   with +X-DD-Retry-After-Ms: 0+. Any other failure carries +retry_after_ms+ instead. See {Billing} for
-    #   its retries.
+    #   with +X-DD-Retry-After-Ms: 0+. Never an answer whose +X-DD-Session-State+ is +rotated+. Any other failure
+    #   carries +retry_after_ms+ instead. See {Billing} for its retries.
     # @param billing_timeout [Numeric] seconds a whole Billing call may take, retries included; above 0
     # @raise [ConfigurationError] when an option is out of range or not of its type, a base URL is not an
     #   absolute http or https URL, or a key holds whitespace or control characters
@@ -251,8 +251,11 @@ module DoubleCrawl
       end
     end
 
-    # Only the service's own X-DD-Retry-After-Ms: 0 says "now"; a Retry-After of 0 does not.
+    # Only the service's own X-DD-Retry-After-Ms: 0 says "now"; a Retry-After of 0 does not. A rotated
+    # session is never sent again: the caller decides whether to go on under the new identity.
     def retry_now?(error, headers, idempotent)
+      return false if headers["X-DD-Session-State"] == "rotated"
+
       case error
       when TargetUnreachedError then Wire.integer(headers["X-DD-Retry-After-Ms"]) == 0
       when ServerError then idempotent && error.status == 500
