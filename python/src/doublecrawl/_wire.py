@@ -34,10 +34,9 @@ Answer = tuple[int, httpx.Headers, bytes]
 HeadersArg = Union[Mapping[str, Union[str, Sequence[str]]], Sequence[tuple[str, str]]]
 
 USER_AGENT = f"doublecrawl-sdk-python/{__version__}"
-FETCH_TIMEOUT_FLOOR = 155.0
+FETCH_TIMEOUT_FLOOR = 90.0
 TIMEOUT_TOO_SHORT = (
-    f"timeout must be at least {FETCH_TIMEOUT_FLOOR:g} s: "
-    "the service spends up to 150 s per request"
+    f"timeout must be at least {FETCH_TIMEOUT_FLOOR:g} s: the service spends up to 85 s per request"
 )
 
 _MAX_DECODED_BYTES = 16 << 20

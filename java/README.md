@@ -154,7 +154,7 @@ try (DoubleCrawl client =
 | `billingKey(String)` | `DOUBLECRAWL_BILLING_KEY` | | Key for `billing()` calls |
 | `baseUrl(String)` | | `https://api.doublecrawl.com` | Endpoint `fetch` sends requests to |
 | `billingBaseUrl(String)` | | `https://app.doublecrawl.com/api/v1` | Endpoint of the Billing API |
-| `timeout(Duration)` | | 165 seconds | Timeout of a whole `fetch` call, retries included; 155 seconds to 24 hours |
+| `timeout(Duration)` | | 95 seconds | Timeout of a whole `fetch` call, retries included; 90 seconds to 24 hours |
 | `billingTimeout(Duration)` | | 30 seconds | Timeout of a whole billing call, retries included; positive, at most 24 hours |
 | `maxRetries(int)` | | `1` | How many times a failed call may be retried |
 | `httpClient(OkHttpClient)` | | a new client | OkHttp client to share a connection pool, dispatcher and interceptors with |
@@ -162,7 +162,7 @@ try (DoubleCrawl client =
 A key set on the builder wins over its environment variable; an empty or blank key counts as not set, and
 surrounding whitespace is trimmed. A missing key is not an error when you build the client: the first call that
 needs it throws `ConfigurationException`, so a fetch-only program needs no billing key. An invalid option makes
-`build()` throw `ConfigurationException`: a `timeout` under 155 seconds, a `billingTimeout` that is not positive,
+`build()` throw `ConfigurationException`: a `timeout` under 90 seconds, a `billingTimeout` that is not positive,
 either timeout over 24 hours, a negative `maxRetries`, a base URL that fails the URL check below, has a query or
 fragment, or that OkHttp cannot use, or a key containing characters a header cannot carry.
 
@@ -199,7 +199,7 @@ are fine, and it is sent exactly as you give it. The options on `FetchRequest.bu
 | `sessionId(String)` | none | Send calls from one exit address, see [Sessions](#sessions) |
 | `redirect(Redirect)` | `FOLLOW` | `Redirect.MANUAL` returns a redirect as the page instead of following it |
 | `requestId(String)` | random | Your id for the call, `[A-Za-z0-9._-]{1,128}` |
-| `timeout(Duration)` | client's | Timeout of this call, 155 seconds to 24 hours |
+| `timeout(Duration)` | client's | Timeout of this call, 90 seconds to 24 hours |
 
 ```java
 // A header with two values, sent in order
@@ -301,7 +301,7 @@ try {
 
 The SDK retries a failed call at most `maxRetries` times (default `1`), only in the cases below.
 
-**`fetch`** waits about one second, and retries only when at least 155 seconds of the call's timeout are left
+**`fetch`** waits about one second, and retries only when at least 90 seconds of the call's timeout are left
 after the wait, and only on:
 
 - a refused connection, for any method;
@@ -309,7 +309,7 @@ after the wait, and only on:
   `500 internal_error`, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
 
-With the default 165-second timeout, a retry fits only when the first attempt failed within about 9 seconds;
+With the default 95-second timeout, a retry fits only when the first attempt failed within about 4 seconds;
 a later failure is returned as an error. A `GET` or `HEAD` whose answer was lost may still have reached the
 target.
 
@@ -326,8 +326,8 @@ Set `maxRetries(0)` to turn retries off.
 
 `fetch` and billing calls have separate timeouts, each covering the whole call with its retries and waits:
 
-- **`timeout`** (default 165 seconds) is for `fetch`. It must be at least 155 seconds, because the service may
-  spend up to 150 seconds on one request. Set it on the builder or per call on `FetchRequest`.
+- **`timeout`** (default 95 seconds) is for `fetch`. It must be at least 90 seconds, because the service may
+  spend up to 85 seconds on one request. Set it on the builder or per call on `FetchRequest`.
 - **`billingTimeout`** (default 30 seconds) is for `billing()` calls. It is set on the builder only and can be
   any positive duration. `timeout` never changes it.
 

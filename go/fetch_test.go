@@ -143,19 +143,19 @@ func TestValidationRejectsRedirect(t *testing.T) {
 
 func TestValidationRejectsTimeout(t *testing.T) {
 	err := expectValidation(t, "https://example.com/", &doublecrawl.FetchOptions{Timeout: 10 * time.Second})
-	if !strings.Contains(err.Error(), "150 s") {
-		t.Errorf("message %q does not explain the 150 s service budget", err)
+	if !strings.Contains(err.Error(), "85 s") {
+		t.Errorf("message %q does not explain the 85 s service budget", err)
 	}
-	expectValidation(t, "https://example.com/", &doublecrawl.FetchOptions{Timeout: 155*time.Second - time.Millisecond})
+	expectValidation(t, "https://example.com/", &doublecrawl.FetchOptions{Timeout: 90*time.Second - time.Millisecond})
 }
 
-func TestTimeoutOfExactly155Accepted(t *testing.T) {
+func TestTimeoutOfExactly90Accepted(t *testing.T) {
 	srv, rec := fakeRouter(t, 200, delivered(), nil)
-	c := newClient(t, srv, doublecrawl.WithTimeout(155*time.Second))
+	c := newClient(t, srv, doublecrawl.WithTimeout(90*time.Second))
 	if _, err := c.Fetch(context.Background(), "https://example.com/", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Fetch(context.Background(), "https://example.com/", &doublecrawl.FetchOptions{Timeout: 155 * time.Second}); err != nil {
+	if _, err := c.Fetch(context.Background(), "https://example.com/", &doublecrawl.FetchOptions{Timeout: 90 * time.Second}); err != nil {
 		t.Fatal(err)
 	}
 	if n := rec.get().count; n != 2 {
@@ -442,8 +442,8 @@ func TestConnectionErrorCarriesRequestID(t *testing.T) {
 
 func TestInvalidClientOptionsConfigurationError(t *testing.T) {
 	for _, opt := range []doublecrawl.Option{
-		doublecrawl.WithTimeout(154 * time.Second),
-		doublecrawl.WithTimeout(155*time.Second - time.Millisecond),
+		doublecrawl.WithTimeout(89 * time.Second),
+		doublecrawl.WithTimeout(90*time.Second - time.Millisecond),
 		doublecrawl.WithBillingTimeout(0),
 		doublecrawl.WithMaxRetries(-1),
 		doublecrawl.WithBaseURL("https://:80/"),

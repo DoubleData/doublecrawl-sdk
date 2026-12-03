@@ -11,7 +11,7 @@
   retries the service asks for, always within the call's timeout.
 - Billing API: `balance()`, `usage()`, `invoices()`, `keys()` and `agents()` as readonly objects, with credits as
   `int`s, timestamps as `DateTimeImmutable` and retries on `429`/`503`.
-- Separate `timeout` (fetch, default 165 s) and `billingTimeout` (billing, default 30 s).
+- Separate `timeout` (fetch, default 95 s) and `billingTimeout` (billing, default 30 s).
 - Keys from arguments or `DOUBLECRAWL_API_KEY` / `DOUBLECRAWL_BILLING_KEY`, read from `$_ENV`, `$_SERVER` or
   `getenv()`; every client option is checked when the client is built.
 - Your own Guzzle client through `httpClient`.

@@ -54,8 +54,8 @@ final class FetchTest extends TestCase
         yield 'request id' => [fn(DoubleCrawl $c) => $c->fetch('https://example.com/', requestId: str_repeat('a', 129)), 'requestId'];
         yield 'country' => [fn(DoubleCrawl $c) => $c->fetch('https://example.com/', country: 'DEU'), 'country'];
         yield 'redirect' => [fn(DoubleCrawl $c) => $c->fetch('https://example.com/', redirect: 'never'), 'redirect'];
-        yield 'timeout' => [fn(DoubleCrawl $c) => $c->fetch('https://example.com/', timeout: 10.0), '150 s'];
-        yield 'timeout: just under 155 s' => [fn(DoubleCrawl $c) => $c->fetch('https://example.com/', timeout: 154.999), '150 s'];
+        yield 'timeout' => [fn(DoubleCrawl $c) => $c->fetch('https://example.com/', timeout: 10.0), '85 s'];
+        yield 'timeout: just under 90 s' => [fn(DoubleCrawl $c) => $c->fetch('https://example.com/', timeout: 89.999), '85 s'];
         yield 'timeout: infinite' => [fn(DoubleCrawl $c) => $c->fetch('https://example.com/', timeout: INF), 'timeout'];
         yield 'timeout: not a number' => [fn(DoubleCrawl $c) => $c->fetch('https://example.com/', timeout: NAN), 'timeout'];
     }
@@ -98,16 +98,16 @@ final class FetchTest extends TestCase
 
         $timeout = $this->history[0]['options']['timeout'];
         self::assertIsFloat($timeout);
-        self::assertGreaterThan(164.0, $timeout);
-        self::assertLessThanOrEqual(165.0, $timeout);
+        self::assertGreaterThan(94.0, $timeout);
+        self::assertLessThanOrEqual(95.0, $timeout);
     }
 
-    public function testTimeoutOfExactly155Accepted(): void
+    public function testTimeoutOfExactly90Accepted(): void
     {
-        $client = new DoubleCrawl(apiKey: 'ddr_test_key', timeout: 155.0, httpClient: $this->http([self::target(), self::target()]));
+        $client = new DoubleCrawl(apiKey: 'ddr_test_key', timeout: 90.0, httpClient: $this->http([self::target(), self::target()]));
 
         $client->fetch('https://example.com/');
-        $client->fetch('https://example.com/', timeout: 155.0);
+        $client->fetch('https://example.com/', timeout: 90.0);
 
         self::assertCount(2, $this->history);
     }
@@ -524,8 +524,8 @@ final class FetchTest extends TestCase
         yield 'billing base URL: fragment' => [fn() => new DoubleCrawl(billingBaseUrl: 'https://app.example.com/api/v1#top'), 'billingBaseUrl must not have a query or fragment'];
         yield 'timeout infinite' => [fn() => new DoubleCrawl(timeout: INF), 'timeout'];
         yield 'billing timeout infinite' => [fn() => new DoubleCrawl(billingTimeout: INF), 'billingTimeout'];
-        yield 'timeout under 155 s' => [fn() => new DoubleCrawl(timeout: 20.0), '150 s'];
-        yield 'timeout just under 155 s' => [fn() => new DoubleCrawl(timeout: 154.999), '150 s'];
+        yield 'timeout under 90 s' => [fn() => new DoubleCrawl(timeout: 20.0), '85 s'];
+        yield 'timeout just under 90 s' => [fn() => new DoubleCrawl(timeout: 89.999), '85 s'];
         yield 'timeout not a number' => [fn() => new DoubleCrawl(timeout: NAN), 'timeout'];
         yield 'billing timeout zero' => [fn() => new DoubleCrawl(billingTimeout: 0.0), 'billingTimeout'];
         yield 'billing timeout not a number' => [fn() => new DoubleCrawl(billingTimeout: NAN), 'billingTimeout'];

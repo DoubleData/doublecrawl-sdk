@@ -12,6 +12,6 @@
   retries the service asks for, always within the call's timeout.
 - Billing API: `balance()`, `usage()`, `invoices()`, `keys()` and `agents()` as pydantic models, with credits
   as `int`s, timestamps as aware `datetime`s and retries on `429`/`503`.
-- Separate `timeout` (fetch, default 165 s) and `billing_timeout` (billing, default 30 s).
+- Separate `timeout` (fetch, default 95 s) and `billing_timeout` (billing, default 30 s).
 - Your own `httpx.Client` or `httpx.AsyncClient` through `http_client`, `httpx.MockTransport` included.
 - Python 3.9 or newer; depends on `httpx` and `pydantic` 2; ships `py.typed`.

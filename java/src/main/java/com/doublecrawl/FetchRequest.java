@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
  * Immutable and thread-safe, so one request can be sent many times.
  */
 public final class FetchRequest {
-    static final Duration MIN_TIMEOUT = Duration.ofSeconds(155);
+    static final Duration MIN_TIMEOUT = Duration.ofSeconds(90);
     static final Duration MAX_TIMEOUT = Duration.ofHours(24);
     static final String TIMEOUT_CEILING = "timeout must be at most 24 h";
 
@@ -211,7 +211,7 @@ public final class FetchRequest {
         }
 
         /**
-         * @param timeout time for the whole call, from 155 seconds to 24 hours; the client's when
+         * @param timeout time for the whole call, from 90 seconds to 24 hours; the client's when
          *     not set
          * @return this builder
          */
@@ -252,7 +252,7 @@ public final class FetchRequest {
     }
 
     static final String TIMEOUT_FLOOR =
-            "timeout must be at least 155 s: the service spends up to 150 s per request";
+            "timeout must be at least 90 s: the service spends up to 85 s per request";
 
     private static void checkTimeout(Duration timeout) {
         if (timeout != null && timeout.compareTo(MIN_TIMEOUT) < 0) {

@@ -102,17 +102,17 @@ class ClientTest < Minitest::Test
 
   def test_validation_rejects_timeout
     error = assert_invalid(timeout: 10)
-    assert_match(/150 s per request/, error.message)
-    assert_invalid(timeout: 154.999)
-    assert_invalid(timeout: "165")
+    assert_match(/85 s per request/, error.message)
+    assert_invalid(timeout: 89.999)
+    assert_invalid(timeout: "95")
     assert_invalid(timeout: Float::NAN)
     assert_invalid(timeout: Float::INFINITY)
   end
 
   def test_client_options_checked_when_built
-    [154, 154.999, nil, "165", Float::NAN, Float::INFINITY].each do |timeout|
+    [89, 89.999, nil, "95", Float::NAN, Float::INFINITY].each do |timeout|
       error = assert_raises(DoubleCrawl::ConfigurationError) { client(timeout: timeout) }
-      assert_match(/150 s per request/, error.message)
+      assert_match(/85 s per request/, error.message)
     end
     [0, -1, nil, "30", Float::NAN, Float::INFINITY].each do |seconds|
       assert_raises(DoubleCrawl::ConfigurationError) { client(billing_timeout: seconds) }
@@ -120,13 +120,13 @@ class ClientTest < Minitest::Test
     [-1, nil, 1.5, "1"].each do |retries|
       assert_raises(DoubleCrawl::ConfigurationError) { client(max_retries: retries) }
     end
-    client(timeout: 155, billing_timeout: 0.5, max_retries: 0)
+    client(timeout: 90, billing_timeout: 0.5, max_retries: 0)
   end
 
-  def test_timeout_of_exactly_155_accepted
+  def test_timeout_of_exactly_90_accepted
     stub_router
-    client(timeout: 155).fetch("https://example.com/")
-    client.fetch("https://example.com/", timeout: 155)
+    client(timeout: 90).fetch("https://example.com/")
+    client.fetch("https://example.com/", timeout: 90)
     assert_equal 2, @requests.size
   end
 

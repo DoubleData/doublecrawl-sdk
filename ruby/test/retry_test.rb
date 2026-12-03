@@ -115,14 +115,14 @@ class RetryTest < Minitest::Test
   end
 
   def test_no_retry_when_under_floor
-    # Seconds the first answer takes, against requests sent with a 160 s timeout. 4.5 s leaves 155.5 s,
+    # Seconds the first answer takes, against requests sent with a 95 s timeout. 4.5 s leaves 90.5 s,
     # but not after the pause before a retry.
     {6 => 1, 4.5 => 1, 3.5 => 2}.each do |elapsed, attempts|
       stub_answers(:post, ROUTER, ->(_request) { INTERNAL.tap { @clock.now += elapsed } }, DELIVERED)
       if attempts == 1
-        assert_raises(DoubleCrawl::ServerError) { fetch(timeout: 160) }
+        assert_raises(DoubleCrawl::ServerError) { fetch(timeout: 95) }
       else
-        fetch(timeout: 160)
+        fetch(timeout: 95)
       end
       assert_equal attempts, @requests.size, "after #{elapsed} s"
     end
@@ -136,9 +136,9 @@ class RetryTest < Minitest::Test
       remaining << seconds
       transmit.call(uri, request, seconds)
     end
-    DoubleCrawl::Wire.stub(:transmit, spy) { fetch(timeout: 165) }
-    assert_equal 165, remaining[0]
-    assert_in_delta 165 - 2 - @clock.waits[0], remaining[1], 1e-9
+    DoubleCrawl::Wire.stub(:transmit, spy) { fetch(timeout: 95) }
+    assert_equal 95, remaining[0]
+    assert_in_delta 95 - 2 - @clock.waits[0], remaining[1], 1e-9
   end
 
   private

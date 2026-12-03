@@ -15,7 +15,7 @@ module DoubleCrawl
     # Default fetch API base URL.
     DEFAULT_BASE_URL = "https://api.doublecrawl.com"
     # Smallest fetch timeout accepted, in seconds.
-    MIN_TIMEOUT = 155
+    MIN_TIMEOUT = 90
 
     ID_LENGTH = 128
     ID = /\A[A-Za-z0-9._-]{1,#{ID_LENGTH}}\z/
@@ -23,16 +23,16 @@ module DoubleCrawl
     IDEMPOTENT = %w[GET HEAD].freeze
     # Whitespace and control characters are refused anywhere in a URL or key.
     UNSAFE = /[ \x00-\x1f\x7f]/
-    TIMEOUT_RULE = "timeout must be at least #{MIN_TIMEOUT} s: the service spends up to 150 s per request"
+    TIMEOUT_RULE = "timeout must be at least #{MIN_TIMEOUT} s: the service spends up to 85 s per request"
     private_constant :ID_LENGTH, :ID, :HEADER_NAME, :IDEMPOTENT, :UNSAFE, :TIMEOUT_RULE
 
     # @param api_key [String, nil] fetch API key; when nil or empty, +ENV["DOUBLECRAWL_API_KEY"]+
     # @param billing_key [String, nil] Billing API key; when nil or empty, +ENV["DOUBLECRAWL_BILLING_KEY"]+
     # @param base_url [String] fetch API base URL
     # @param billing_base_url [String] Billing API base URL
-    # @param timeout [Numeric] seconds a whole fetch call may take, retries included; at least 155
+    # @param timeout [Numeric] seconds a whole fetch call may take, retries included; at least 90
     # @param max_retries [Integer] 0 or more: how often a failed call is retried. For fetch only these failures are, and
-    #   only while at least 155 s of the timeout remain after a 1 s pause: connection refused; for GET and HEAD
+    #   only while at least 90 s of the timeout remain after a 1 s pause: connection refused; for GET and HEAD
     #   also a reset connection, a 5xx without X-DD-Answered-By, or +500 internal_error+; +502 target_unreached+
     #   with +X-DD-Retry-After-Ms: 0+. Any other failure carries +retry_after_ms+ instead. See {Billing} for
     #   its retries.
@@ -40,7 +40,7 @@ module DoubleCrawl
     # @raise [ConfigurationError] when an option is out of range or not of its type, a base URL is not an
     #   absolute http or https URL, or a key holds whitespace or control characters
     def initialize(api_key: nil, billing_key: nil, base_url: DEFAULT_BASE_URL,
-      billing_base_url: Billing::DEFAULT_BASE_URL, timeout: 165, max_retries: 1, billing_timeout: 30)
+      billing_base_url: Billing::DEFAULT_BASE_URL, timeout: 95, max_retries: 1, billing_timeout: 30)
       @base_url = base_uri(base_url, "base_url")
       @request_uri = URI("#{@base_url}/request")
       billing_base_url = base_uri(billing_base_url, "billing_base_url")
@@ -70,7 +70,7 @@ module DoubleCrawl
     # @param session_id [String, nil] runs the request in this session
     # @param redirect [String, nil] +"follow"+ (default) or +"manual"+
     # @param request_id [String, nil] id for the request; random when omitted
-    # @param timeout [Numeric, nil] overrides the client's timeout for this call; at least 155
+    # @param timeout [Numeric, nil] overrides the client's timeout for this call; at least 90
     # @return [Page] the target's answer, whatever its status
     # @raise [ValidationError] an argument is invalid; nothing was sent
     # @raise [ConfigurationError] no API key is set

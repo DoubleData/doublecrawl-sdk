@@ -13,5 +13,5 @@ First release.
   retries the service asks for, always within the call's timeout.
 - Billing API: `balance()`, `usage()`, `invoices()`, `keys()` and `agents()`, with credits as numbers,
   timestamps as `Date`s and retries on `429`/`503`.
-- Separate `timeoutMs` (fetch, default 165 s) and `billingTimeoutMs` (billing, default 30 s).
+- Separate `timeoutMs` (fetch, default 95 s) and `billingTimeoutMs` (billing, default 30 s).
 - ES modules and CommonJS builds with TypeScript types; Node.js 18.14 or newer; no runtime dependencies.

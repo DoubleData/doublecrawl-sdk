@@ -199,7 +199,7 @@ describe('abort', () => {
     const reason = new Error('stop');
     controller.abort(reason);
     await expect(pending).rejects.toBe(reason);
-    const deadlineTimers = set.mock.results.filter((_, i) => Number(set.mock.calls[i]![1]) >= 155_000);
+    const deadlineTimers = set.mock.results.filter((_, i) => Number(set.mock.calls[i]![1]) >= 90_000);
     expect(deadlineTimers).toHaveLength(1);
     expect(clear.mock.calls.map(([timer]) => timer)).toContain(deadlineTimers[0]!.value);
   });

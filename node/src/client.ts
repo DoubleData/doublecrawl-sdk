@@ -18,7 +18,7 @@ export interface ClientOptions {
   baseUrl?: string | undefined;
   /** Billing API base URL, default `https://app.doublecrawl.com/api/v1`. */
   billingBaseUrl?: string | undefined;
-  /** Timeout of a whole `fetch` call, retries included, in milliseconds: default 165000, at least 155000. */
+  /** Timeout of a whole `fetch` call, retries included, in milliseconds: default 95000, at least 90000. */
   timeoutMs?: number | undefined;
   /** Timeout of a whole billing call, retries included, in milliseconds: default 30000. */
   billingTimeoutMs?: number | undefined;
@@ -37,7 +37,7 @@ export class DoubleCrawl {
 
   /**
    * Throws `ConfigurationError` when a base URL is not an absolute http(s) URL or has a query, a fragment, a port
-   * outside 1 to 65535, whitespace or a control character; when `timeoutMs` is under 155000, `billingTimeoutMs` is
+   * outside 1 to 65535, whitespace or a control character; when `timeoutMs` is under 90000, `billingTimeoutMs` is
    * not positive, either is past 2147483647 or not finite; or when `maxRetries` is not a whole number of at least 0.
    * Throws it too when a key option is neither a string nor `null`. Keys are trimmed, and a blank key counts as
    * missing.
@@ -45,7 +45,7 @@ export class DoubleCrawl {
   constructor(options: ClientOptions = {}) {
     this.#apiKey = key('apiKey', options.apiKey, 'DOUBLECRAWL_API_KEY');
     this.#baseUrl = baseUrl('baseUrl', options.baseUrl ?? 'https://api.doublecrawl.com');
-    this.#timeoutMs = timeout('timeoutMs', options.timeoutMs ?? 165_000, MIN_TIMEOUT_MS);
+    this.#timeoutMs = timeout('timeoutMs', options.timeoutMs ?? 95_000, MIN_TIMEOUT_MS);
     this.#maxRetries = options.maxRetries ?? 1;
     if (!Number.isInteger(this.#maxRetries) || this.#maxRetries < 0) {
       throw new ConfigurationError(`maxRetries must be a whole number of at least 0, got ${this.#maxRetries}`);
@@ -89,7 +89,7 @@ export class DoubleCrawl {
 function timeout(name: string, value: number, min: number): number {
   const ok = typeof value === 'number' && value <= MAX_TIMER_MS && (min > 0 ? value >= min : value > 0);
   if (!ok) {
-    const low = min > 0 ? `at least ${min}: the service spends up to 150 s per request` : 'above 0';
+    const low = min > 0 ? `at least ${min}: the service spends up to 85 s per request` : 'above 0';
     throw new ConfigurationError(`${name} must be ${low}, and at most ${MAX_TIMER_MS}; got ${String(value)}`);
   }
   return value;

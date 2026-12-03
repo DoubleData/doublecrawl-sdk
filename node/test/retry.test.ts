@@ -161,13 +161,13 @@ describe('retry', () => {
     const pending = client.fetch('https://example.com/');
     const settled = expect(pending).rejects.toThrow(APITimeoutError);
     await vi.waitFor(() => expect(server.received).toHaveLength(1));
-    await vi.advanceTimersByTimeAsync(165_000);
+    await vi.advanceTimersByTimeAsync(95_000);
     await settled;
   });
 
   it('no retry when under floor', { timeout: 15_000 }, async () => {
     server.reply({ ...internalError, delayMs: 6000 }, targetReply('ok'));
-    await expect(client.fetch('https://example.com/', { timeoutMs: 160_000 })).rejects.toThrow(ServerError);
+    await expect(client.fetch('https://example.com/', { timeoutMs: 95_000 })).rejects.toThrow(ServerError);
     expect(server.received).toHaveLength(1);
   });
 });

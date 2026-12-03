@@ -90,10 +90,10 @@ class FetchRequestTest {
                 assertThrows(
                         ValidationException.class,
                         () -> valid().timeout(Duration.ofSeconds(10)).build());
-        assertTrue(e.getMessage().contains("150 s"), e.getMessage());
+        assertTrue(e.getMessage().contains("85 s"), e.getMessage());
         assertThrows(
                 ValidationException.class,
-                () -> valid().timeout(Duration.ofMillis(154_999)).build());
+                () -> valid().timeout(Duration.ofMillis(89_999)).build());
         assertThrows(ValidationException.class, () -> valid().timeout(Duration.ZERO).build());
         assertThrows(
                 ValidationException.class,

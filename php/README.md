@@ -102,7 +102,7 @@ Keep one client for many calls. It holds no open connections, so there is nothin
 | `billingKey` | `DOUBLECRAWL_BILLING_KEY` | | Key for `$client->billing` |
 | `baseUrl` | | `https://api.doublecrawl.com` | Endpoint `fetch` sends requests to |
 | `billingBaseUrl` | | `https://app.doublecrawl.com/api/v1` | Endpoint of the Billing API |
-| `timeout` | | `165.0` | Seconds a whole `fetch` may take, retries included; at least `155` |
+| `timeout` | | `95.0` | Seconds a whole `fetch` may take, retries included; at least `90` |
 | `billingTimeout` | | `30.0` | Seconds a whole billing call may take, retries included; more than `0` |
 | `maxRetries` | | `1` | How many times a failed call may be retried; `0` or more |
 | `httpClient` | | a new `GuzzleHttp\Client` | A `GuzzleHttp\ClientInterface` to send through, see [below](#your-own-guzzle-client) |
@@ -147,7 +147,7 @@ arguments:
 | `sessionId` | `?string` | `null` | Send calls from one exit address, see [Sessions](#sessions) |
 | `redirect` | `?string` | `null` (follows redirects) | `'manual'` returns a redirect as the page instead of following it; `'follow'` is the default |
 | `requestId` | `?string` | random | Your id for the call, `[A-Za-z0-9._-]{1,128}` |
-| `timeout` | `?float` | the client's | Seconds this call may take, at least `155` |
+| `timeout` | `?float` | the client's | Seconds this call may take, at least `90` |
 
 ```php
 use DoubleCrawl\DoubleCrawl;
@@ -251,7 +251,7 @@ try {
 
 The SDK retries a failed call at most `maxRetries` times (default `1`), only in the cases below.
 
-**`fetch`** waits about one second, and retries only when at least 155 seconds of the call's timeout are left
+**`fetch`** waits about one second, and retries only when at least 90 seconds of the call's timeout are left
 after the wait, and only on:
 
 - a refused connection, for any method;
@@ -259,7 +259,7 @@ after the wait, and only on:
   `500 internal_error`, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
 
-With the default 165-second timeout, a retry fits only when the first attempt failed within about 9 seconds;
+With the default 95-second timeout, a retry fits only when the first attempt failed within about 4 seconds;
 a later failure is returned as an error. A `GET` or `HEAD` whose answer was lost may still have reached the
 target.
 
@@ -276,8 +276,8 @@ Pass `maxRetries: 0` to turn retries off.
 
 `fetch` and billing calls have separate timeouts, each covering the whole call with its retries and waits:
 
-- **`timeout`** (default 165 seconds) is for `fetch`. It must be at least 155 seconds, because the service may
-  spend up to 150 seconds on one request. Set it on the client or per call.
+- **`timeout`** (default 95 seconds) is for `fetch`. It must be at least 90 seconds, because the service may
+  spend up to 85 seconds on one request. Set it on the client or per call.
 - **`billingTimeout`** (default 30 seconds) is for `$client->billing` calls. It is set on the client only and can
   be any positive number of seconds. `timeout` never changes it.
 
