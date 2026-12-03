@@ -2,12 +2,13 @@ require "test_helper"
 
 # Replays contract/retry-advice.json. The SDK retries less than the advice: a GET is sent again exactly when the
 # advice is "now" for a reason other than a rotated session, a POST only after a refused connection or the
-# service's untried-room mark. No usable router node is sent again as its last node's error, here a refused
-# connection, where the advice says "later".
+# service's untried-room mark.
 class RetryAdviceTest < Minitest::Test
   include RouterStub
 
+  NO_NODE = "no router node usable"
   NOT_REPLAYED = {
+    NO_NODE => "differs from contract: nothing was written, retried at once",
     "the caller aborted" => "cannot be expressed: fetch takes no abort signal",
     "a refusal on the pin, session continued" => "differs from client: a target's answer is returned as a page, never retried",
     "a relayed 429 on the pin, session continued" => "differs from client: a target's answer is returned as a page, never retried",
@@ -22,7 +23,7 @@ class RetryAdviceTest < Minitest::Test
     assert_empty NOT_REPLAYED.keys - rows.map { |row| row["name"] }
     mismatches = rows.reject { |row| NOT_REPLAYED.key?(row["name"]) }.flat_map do |row|
       advice = row["advice"] || {} # null: not double-crawl's answer, so no advice
-      not_reached = %w[connect unavailable].include?(row.dig("input", "transport", "kind"))
+      not_reached = row.dig("input", "transport", "kind") == "connect"
       {
         "GET" => (advice["when"] == "now" && advice["why"] != "session_rotated") || not_reached,
         "POST" => not_reached || advice["why"] == "untried_room"
@@ -31,6 +32,14 @@ class RetryAdviceTest < Minitest::Test
       end
     end
     assert_empty mismatches
+  end
+
+  # The allowlisted row is still advised "later"; the SDK sends it again at once.
+  def test_no_router_node_row_retried
+    row = contract("retry-advice.json")["rows"].find { |r| r["name"] == NO_NODE }
+    assert_equal({"transport" => {"kind" => "unavailable"}}, row["input"])
+    assert_equal({"when" => "later", "why" => "unavailable"}, row["advice"])
+    %w[GET POST].each { |method| assert retried?(failure(row["input"]), method), method }
   end
 
   private
