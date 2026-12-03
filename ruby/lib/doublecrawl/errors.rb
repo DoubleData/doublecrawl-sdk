@@ -111,7 +111,7 @@ module DoubleCrawl
   # A cost or key limit is reached (402).
   class LimitReachedError < APIError; end
 
-  # The requester may not do this (403).
+  # This key or account may not do this (403).
   class PermissionDeniedError < APIError; end
 
   # Too many requests (429).

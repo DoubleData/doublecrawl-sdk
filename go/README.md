@@ -243,7 +243,7 @@ its `Kind` after `errors.As`:
 | `KindTimeout` | `ErrTimeout` | The call's timeout passed; also matches `ErrConnection` | Retry later; the request may have finished, so check the console's request logs first |
 | `KindUnavailable` | `ErrUnavailable` | No API server could be reached; `errors.Unwrap` gives the last connection error, if any; also matches `ErrConnection` | Check connectivity to `api.doublecrawl.com`, retry later |
 | `KindAbsent`, `KindRefused` | `ErrAbsent`, `ErrRefused` | Returned by `page.CheckOutcome()`; `Page` is the page | The target's answer: the page is on the error |
-| `KindBadRequest` | `ErrBadRequest` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried | Fix the request; the message says what is wrong |
+| `KindBadRequest` | `ErrBadRequest` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried out | Fix the request; the message says what is wrong |
 | `KindAuthentication` | `ErrAuthentication` | 401: the key is unknown or revoked | Check the key, or create one at https://app.doublecrawl.com/keys |
 | `KindInsufficientCredits` | `ErrInsufficientCredits` | 402 `credits_exhausted`: no credits left | Top up at https://app.doublecrawl.com |
 | `KindLimitReached` | `ErrLimitReached` | Any other 402: the key's or agent's monthly credit limit is reached | Raise the key's or agent's monthly limit in the console, or wait for next month |

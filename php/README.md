@@ -225,7 +225,7 @@ Every exception the SDK throws is a `DoubleCrawl\Exception\DoubleCrawlException`
 | `ApiUnavailableException` | No API server could be reached; `getPrevious()` is the last connection error, if any (a subclass of `ApiConnectionException`) | Check connectivity to `api.doublecrawl.com`, retry later |
 | `AbsentException`, `RefusedException` | Thrown by `$page->raiseForOutcome()`; `$e->page` is the page | The target's answer: the page is on the error |
 | `ApiException` | The service answered with an error. Base of the classes below | Read the code and message; report the request id if it persists |
-| `BadRequestException` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried | Fix the request; the message says what is wrong |
+| `BadRequestException` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried out | Fix the request; the message says what is wrong |
 | `AuthenticationException` | 401: the key is unknown or revoked | Check the key, or create one at https://app.doublecrawl.com/keys |
 | `InsufficientCreditsException` | 402 `credits_exhausted`: no credits left | Top up at https://app.doublecrawl.com |
 | `LimitReachedException` | Any other 402: the key's or agent's monthly credit limit is reached | Raise the key's or agent's monthly limit in the console, or wait for next month |

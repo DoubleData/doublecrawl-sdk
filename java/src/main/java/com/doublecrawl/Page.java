@@ -13,6 +13,15 @@ import java.util.OptionalLong;
 
 /** The target's answer, relayed by the service. Immutable. */
 public final class Page {
+    /** {@link #sessionState()} of a session's first call. */
+    public static final String SESSION_NEW = "new";
+
+    /** {@link #sessionState()} when the session was kept. */
+    public static final String SESSION_CONTINUED = "continued";
+
+    /** {@link #sessionState()} when the session moved to a new exit address. */
+    public static final String SESSION_ROTATED = "rotated";
+
     private final int status;
     private final Map<String, List<String>> headers;
     private final byte[] body;
@@ -22,15 +31,6 @@ public final class Page {
     private final Long redirects;
     private final String sessionId;
     private final String sessionState;
-
-    /** {@link #sessionState()} of a session's first call. */
-    public static final String SESSION_NEW = "new";
-
-    /** {@link #sessionState()} when the session was kept. */
-    public static final String SESSION_CONTINUED = "continued";
-
-    /** {@link #sessionState()} when the session moved to a new exit address. */
-    public static final String SESSION_ROTATED = "rotated";
 
     private final Long retryAfterMs;
 

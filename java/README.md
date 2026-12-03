@@ -274,7 +274,7 @@ Every exception the SDK throws is unchecked and extends `com.doublecrawl.errors.
 | `ApiUnavailableException` | No API server could be reached; `getCause()` is the last connection error, if any (extends `ApiConnectionException`) | Check connectivity to `api.doublecrawl.com`, retry later |
 | `AbsentException`, `RefusedException` | Thrown by `page.raiseForOutcome()`; `page()` is the page | The target's answer: the page is on the error |
 | `ApiException` | The service answered with an error. Base of the classes below | Read the code and message; report the request id if it persists |
-| `BadRequestException` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried | Fix the request; the message says what is wrong |
+| `BadRequestException` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried out | Fix the request; the message says what is wrong |
 | `AuthenticationException` | 401: the key is unknown or revoked | Check the key, or create one at https://app.doublecrawl.com/keys |
 | `InsufficientCreditsException` | 402 `credits_exhausted`: no credits left | Top up at https://app.doublecrawl.com |
 | `LimitReachedException` | Any other 402: the key's or agent's monthly credit limit is reached | Raise the key's or agent's monthly limit in the console, or wait for next month |
@@ -355,7 +355,7 @@ Set `maxRetries(0)` to turn retries off.
 The service may work on a request for up to 85 seconds. A client that hangs up earlier gets no page, and the
 request is still charged, so the `fetch` timeout cannot go below 90 seconds. The Java SDK has no way to cancel a
 call mid-request: it returns when the answer arrives or its timeout passes. Interrupting the calling thread ends a
-call only while it waits between attempts.
+call only while it waits between attempts or for an API server.
 
 A call that runs out of its own time throws `ApiTimeoutException`. Within that time, a `fetch` connect, TLS
 handshake included, has at most 5 seconds. A connection that fails earlier, for example when those 5 seconds

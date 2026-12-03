@@ -1,6 +1,6 @@
 package com.doublecrawl.errors;
 
-/** The key may not perform this call, or the requester is suspended (403). */
+/** The key may not perform this call, or the account is suspended (403). */
 public class PermissionDeniedException extends ApiException {
     private static final long serialVersionUID = 1L;
 

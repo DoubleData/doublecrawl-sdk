@@ -211,7 +211,7 @@ and `instanceof` fails across them; compare `err.name` instead.
 | `APIUnavailableError` | No API server could be reached; `cause` is the last connection error, if any (extends `APIConnectionError`) | Check connectivity to `api.doublecrawl.com`, retry later |
 | `AbsentError`, `RefusedError` | Thrown by `page.raiseForOutcome()`; `err.page` is the page | The target's answer: the page is on the error |
 | `APIError` | The service answered with an error. Base of the classes below | Read the code and message; report the request id if it persists |
-| `BadRequestError` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried | Fix the request; the message says what is wrong |
+| `BadRequestError` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried out | Fix the request; the message says what is wrong |
 | `AuthenticationError` | 401: the key is unknown or revoked | Check the key, or create one at https://app.doublecrawl.com/keys |
 | `InsufficientCreditsError` | 402 `credits_exhausted`: no credits left | Top up at https://app.doublecrawl.com |
 | `LimitReachedError` | Any other 402: the key's or agent's monthly credit limit is reached | Raise the key's or agent's monthly limit in the console, or wait for next month |

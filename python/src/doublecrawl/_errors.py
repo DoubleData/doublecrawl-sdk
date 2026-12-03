@@ -121,7 +121,7 @@ class LimitReachedError(APIError):
 
 
 class PermissionDeniedError(APIError):
-    """The requester may not do this (403)."""
+    """This key or account may not do this (403)."""
 
 
 class RateLimitError(APIError):
