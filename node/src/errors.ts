@@ -27,6 +27,11 @@ export class APIConnectionError extends DoubleCrawlError {
   }
 }
 
+/** No router node was usable; `cause` is the last node's error, if any. Retried as a refused connection. */
+export class APIUnavailableError extends APIConnectionError {
+  override name = 'APIUnavailableError';
+}
+
 /** The call's timeout passed before an answer arrived. */
 export class APITimeoutError extends APIConnectionError {
   override name = 'APITimeoutError';

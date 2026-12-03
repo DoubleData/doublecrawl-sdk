@@ -4,12 +4,15 @@ import {
   APIConnectionError,
   apiError,
   APITimeoutError,
+  APIUnavailableError,
   ServerError,
   TargetUnreachedError,
   ValidationError,
 } from './errors.js';
-import { deadlineIn, isHttpUrl, send, withRetries, type WireResponse } from './http.js';
+import { deadlineIn, isHttpUrl, proxied, send, withRetries, type WireRequest, type WireResponse } from './http.js';
+import { CONNECT_TIMEOUT_MS } from './nodes.js';
 import { intHeader, Page, retryAfterHeaderMs } from './page.js';
+import type { Route } from './route.js';
 
 /**
  * Headers to send to the target: an object (a list value sends the header once per item), or any iterable of
@@ -46,6 +49,8 @@ export interface FetchConfig {
   timeoutMs: number;
   maxRetries: number;
   userAgent: string;
+  /** Router-node routing; absent: by hostname. */
+  route?: Route | undefined;
 }
 
 const TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
@@ -70,28 +75,34 @@ export async function fetchPage(config: FetchConfig, url: string, options: Fetch
 
   const requestId = options.requestId ?? randomBytes(16).toString('hex');
   const body = Buffer.from(JSON.stringify(payload));
+  let previous: unknown;
   const attempt = async (n: number) => {
     const attemptId = n === 0 ? requestId : retryId(requestId, n);
-    const wire = await send(
-      {
-        url: new URL('request', config.baseUrl),
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${config.apiKey}`,
-          'Content-Type': 'application/json',
-          'Content-Length': String(body.length),
-          'User-Agent': config.userAgent,
-          'X-DD-Request-Id': attemptId,
-          ...(options.sessionId !== undefined && { 'X-DD-Session-Id': options.sessionId }),
-        },
-        body,
+    const req: WireRequest = {
+      url: new URL('request', config.baseUrl),
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${config.apiKey}`,
+        'Content-Type': 'application/json',
+        'Content-Length': String(body.length),
+        'User-Agent': config.userAgent,
+        'X-DD-Request-Id': attemptId,
+        ...(options.sessionId !== undefined && { 'X-DD-Session-Id': options.sessionId }),
       },
-      deadline,
-      options.signal,
-    );
+      body,
+    };
+    const via = (ip?: string) => send(req, deadline, options.signal, { ip, connectTimeoutMs: CONNECT_TIMEOUT_MS });
+    const wire =
+      config.route && !proxied(config.baseUrl)
+        ? await config.route.send(
+            { sessionId: options.sessionId, deadline, firstSend: n === 0, signal: options.signal, previous },
+            via,
+          )
+        : await via();
     return readAnswer(wire, attemptId);
   };
   const delayAfter = (err: unknown) => {
+    previous = err;
     if (!retryable(err, payload.method)) return null;
     const delay = RETRY_DELAY_MS * (0.8 + Math.random() * 0.4);
     return deadline - Date.now() - delay >= MIN_TIMEOUT_MS ? delay : null;
@@ -112,6 +123,7 @@ const retryNow = new WeakSet<Error>();
 function retryable(err: unknown, method: string): boolean {
   const idempotent = method === 'GET' || method === 'HEAD';
   if (err instanceof APITimeoutError) return false;
+  if (err instanceof APIUnavailableError) return true;
   if (err instanceof APIConnectionError) {
     if ((err.cause as NodeJS.ErrnoException | undefined)?.code === 'ECONNREFUSED') return true;
     return idempotent && (err.status === null || err.status >= 500);

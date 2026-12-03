@@ -11,6 +11,9 @@ First release.
 - Typed errors under `DoubleCrawlError`, mapped from the service's status and code.
 - Safe retries: refused connections, broken connections and internal errors on `GET`/`HEAD`, and immediate
   retries the service asks for, always within the call's timeout.
+- Router nodes: `fetch` finds the service's router nodes, keeps a session on one node, leaves out a failing
+  node for a while, moves a call that reached no node to the next one, and waits briefly while none is usable;
+  `nodes` option and `APIUnavailableError`.
 - Billing API: `balance()`, `usage()`, `invoices()`, `keys()` and `agents()`, with credits as numbers,
   timestamps as `Date`s and retries on `429`/`503`.
 - Separate `timeoutMs` (fetch, default 95 s) and `billingTimeoutMs` (billing, default 30 s).
