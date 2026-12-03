@@ -33,10 +33,10 @@ import org.junit.jupiter.api.Test;
 /**
  * Replays {@code contract/retry-advice.json} against the fetch retry rule, which is narrower than
  * the advice: a GET is sent again exactly for the {@code now} rows other than a rotated session; a
- * POST only after a refused connection or the untried-room 502. No usable router node is sent again
- * as its last node's error, here a refused connection, where the advice says {@code later}.
+ * POST only after a refused connection or the untried-room 502.
  */
 class RetryAdviceTest {
+    private static final String NO_NODE = "no router node usable";
     private static final String REFUSED_ON_PIN =
             "differs from client: a target's answer is returned as a page, never retried";
 
@@ -53,7 +53,9 @@ class RetryAdviceTest {
                     "a confined request error, relayed as a refusal on the pin",
                     REFUSED_ON_PIN,
                     "a refusal on the pin with a time: now carries none",
-                    REFUSED_ON_PIN);
+                    REFUSED_ON_PIN,
+                    NO_NODE,
+                    "differs from contract: nothing was written, retried at once");
 
     @Test
     void testRetryAdviceRows() throws IOException {
@@ -69,7 +71,7 @@ class RetryAdviceTest {
             JsonNode input = row.get("input");
             JsonNode advice = row.get("advice");
             String kind = input.at("/transport/kind").asText();
-            boolean notReached = "connect".equals(kind) || "unavailable".equals(kind);
+            boolean notReached = "connect".equals(kind);
             boolean now =
                     notReached
                             || !advice.isNull()
@@ -90,6 +92,24 @@ class RetryAdviceTest {
         assertTrue(names.containsAll(ALLOWLIST.keySet()), "allowlist names a missing row");
         assertEquals(List.of(), mismatches);
         assertEquals(names.size() - ALLOWLIST.size(), checked);
+    }
+
+    /** The allowlisted no-node row still says {@code later}; this SDK sends it again at once. */
+    @Test
+    void testNoRouterNodeRowRetried() throws IOException {
+        JsonNode row = null;
+        for (JsonNode r : Fixtures.retryAdvice()) {
+            if (NO_NODE.equals(r.get("name").asText())) {
+                row = r;
+            }
+        }
+        assertTrue(row != null, "missing row: " + NO_NODE);
+        assertEquals("unavailable", row.at("/input/transport/kind").asText());
+        assertEquals("later", row.at("/advice/when").asText());
+        assertEquals("unavailable", row.at("/advice/why").asText());
+        DoubleCrawlException failure = failure(row.get("input"));
+        assertTrue(Retries.retryable(failure, "GET"));
+        assertTrue(Retries.retryable(failure, "POST"));
     }
 
     /**
