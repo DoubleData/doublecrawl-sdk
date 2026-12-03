@@ -248,7 +248,9 @@ The SDK retries a failed call at most `maxRetries` times (default `1`), only in 
 **`fetch`** waits about one second, and retries only when at least 90 seconds of the call's timeout are left
 after the wait, and only on:
 
-- a refused connection, or no usable router node (`APIUnavailableError`), for any method;
+- a refused connection, for any method;
+- no usable router node (`APIUnavailableError`), as its last node's error would be, and for any method when no
+  node was tried;
 - a connection that broke off or gave no answer, a 5xx from something other than the service, or a
   `500 internal_error`, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
@@ -257,8 +259,10 @@ With the default 95-second timeout, a retry fits only when the first attempt fai
 a later failure is returned as an error. A `GET` or `HEAD` whose answer was lost may still have reached the
 target.
 
-A retry carries the request id with `.r1`, `.r2`… appended. Everything else is returned or thrown as is, with
-`retryAfterMs` set when the service advises a wait, so you decide when to ask again.
+A rejected certificate is never retried, also when it made every router node unusable and the call rejects
+with `APIUnavailableError` with it as `cause`. A retry carries the request id with `.r1`, `.r2`… appended.
+Everything else is returned or thrown as is, with `retryAfterMs` set when the service advises a wait, so you
+decide when to ask again.
 
 **Billing calls** retry `429` and `503`, waiting the `Retry-After` the service sends (at most 30 seconds), or,
 when it sends none that is usable, 1 s, 2 s, 4 s and so on, never more than 30 s per wait. When the wait would
@@ -312,26 +316,28 @@ first call alone and wait for its answer; later calls can run in parallel. A ses
 The fetch API runs on several router nodes behind `api.doublecrawl.com`. `fetch` connects to them by address
 itself, instead of leaving the choice to the system's resolver:
 
-- **Finding them.** The first call reads the hostname's IPv4 addresses (A records), waiting at most 5 seconds;
-  after that the SDK asks a node for the current list every 30 seconds, every 5 seconds while a node is left out
-  or a call waits. A call starts the refresh and does not wait for it. An address leaves the list after three
-  answers without it. While no address is known, calls go by hostname.
+- **Finding them.** The first call reads the hostname's IPv4 addresses (A records) from DNS, waiting at most 5
+  seconds; after that the SDK asks a node for the current list every 30 seconds, every 5 seconds while a node
+  is left out or a call waits. A call starts the refresh and does not wait for it. An address leaves the list
+  after three answers without it. While no address is known, calls go by hostname.
 - **Sessions.** Calls with the same `sessionId` go to the same node while it is usable; calls without one are
   spread at random. A session also works on another node, so a move is not an error; the same node only lets the
   service reuse what it holds for the session.
-- **Failures.** A node whose connection is refused, not made within 5 seconds, or fails the TLS handshake is
-  left out for 5 seconds, then 10, 20 and 60 while it keeps failing, and the call moves on to the next node with
-  the same request id: the first node never saw it. A connection that drops after the request was sent, or a
-  call that runs out of time, is not moved to another node, because the node may have acted on it; it goes
-  through the [retry rules](#retries). A move needs at least 90 seconds of the call's timeout left: after a
-  connect that took the full 5 seconds, the default 95-second timeout leaves less, and the call rejects with
-  `APIUnavailableError`; a `timeoutMs` of 100000 leaves room to move on.
+- **Failures.** A node whose connection is refused, not made within 5 seconds (TLS handshake included), or
+  fails the TLS handshake is left out for 5 seconds, then 10, 20 and 60 while it keeps failing, and the call
+  moves on to the next node with the same request id: the first node never saw it. A connection that drops
+  after the request was sent, or a call that runs out of time, is not moved to another node, because the node
+  may have acted on it; it goes through the [retry rules](#retries). A move needs at least 90 seconds of the
+  call's timeout left: after a connect that took the full 5 seconds, the default 95-second timeout leaves
+  less, and the call rejects with `APIUnavailableError`; a `timeoutMs` of 100000 leaves room to move on.
 - **No usable node.** The call waits for one, at most 10 seconds and never so long that less than 90 seconds of
   its timeout would be left (with the default 95-second timeout, about 5 seconds), then rejects with
   `APIUnavailableError`, whose `cause` is the last node's error.
 
-The certificate is always checked against the base URL's hostname, and `Host` is that hostname. The list of
-nodes, their health and the waiting calls belong to one client: create one client and reuse it.
+The certificate is always checked against the base URL's host (its IP address when the base URL has one),
+never against a node's address, and `Host` is that host. The list of nodes, their health and the waiting calls
+belong to one client: create one client and reuse it. TLS options set on `https.globalAgent` (such as `ca`) do
+not apply to routed calls; pass `nodes: []` to keep them.
 
 Routing applies when `baseUrl` is `https` with a hostname (not an IP address or `localhost`). Calls go by
 hostname instead when Node.js sends them through a proxy (`NODE_USE_ENV_PROXY=1` or `--use-env-proxy` with

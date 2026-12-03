@@ -82,7 +82,7 @@ export function withKind<E extends Error>(err: E, kind: FailureKind): E {
 export interface SendOptions {
   /** Connect to this IP; SNI, certificate check and `Host` stay the URL's host. */
   ip?: string | undefined;
-  /** Agent for `ip`; default one kept per scheme and IP. */
+  /** Agent for `ip`; default one kept per scheme, base host and IP. */
   agent?: HttpAgent | undefined;
   /** From when the request has a new socket until it is connected (TLS included); running out is `connect`. */
   connectTimeoutMs?: number | undefined;
@@ -90,12 +90,15 @@ export interface SendOptions {
   background?: boolean | undefined;
 }
 
-// ponytail: grows by every IP ever routed to (64 per /nodes answer at most); evict if IPs churn a lot
-/** One pool per node, so a connection to one node is never used for a send meant for another. */
+/**
+ * One pool per base host and node, so a connection to one node is never used for a send meant for another node,
+ * nor for another base host. Grows by every base host and IP ever routed to (64 per /nodes answer at most).
+ */
 const nodeAgents = new Map<string, HttpAgent>();
 
-function nodeAgent(protocol: string, ip: string): HttpAgent {
-  const key = `${protocol}${ip}`;
+function nodeAgent(url: URL, ip: string): HttpAgent {
+  const { protocol } = url;
+  const key = `${protocol}//${url.host}|${ip}`;
   let agent = nodeAgents.get(key);
   if (!agent) {
     // Idle sockets close before the router's own keep-alive timeout would.
@@ -125,7 +128,7 @@ export function proxied(url: URL): boolean {
   const https = url.protocol === 'https:';
   const agent = https ? httpsGlobalAgent : httpGlobalAgent;
   if (agent.constructor !== (https ? HttpsAgent : HttpAgent)) return true;
-  // ponytail: NO_PROXY is not read; a host it excludes also goes by hostname, which is always safe
+  // NO_PROXY is not read: a host it excludes also goes by hostname, which is always safe.
   const env = (agent as { options?: { proxyEnv?: Record<string, string | undefined> | null } }).options?.proxyEnv;
   return !!(env && (https ? env.https_proxy || env.HTTPS_PROXY : env.http_proxy || env.HTTP_PROXY));
 }
@@ -162,7 +165,7 @@ export async function send(
           ...(ip !== undefined && {
             host: ip,
             hostname: ip,
-            agent: opts.agent ?? nodeAgent(req.url.protocol, ip),
+            agent: opts.agent ?? nodeAgent(req.url, ip),
             ...(tls && tlsHost(req.url.hostname)),
           }),
         },

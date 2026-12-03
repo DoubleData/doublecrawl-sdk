@@ -123,13 +123,35 @@ const retryNow = new WeakSet<Error>();
 function retryable(err: unknown, method: string): boolean {
   const idempotent = method === 'GET' || method === 'HEAD';
   if (err instanceof APITimeoutError) return false;
-  if (err instanceof APIUnavailableError) return true;
+  // As its last node's error would be; with no node tried, nothing was reached.
+  if (err instanceof APIUnavailableError) return !(err.cause instanceof APIConnectionError) || retryable(err.cause, method);
   if (err instanceof APIConnectionError) {
+    if (certificateRejected(err)) return false;
     if ((err.cause as NodeJS.ErrnoException | undefined)?.code === 'ECONNREFUSED') return true;
     return idempotent && (err.status === null || err.status >= 500);
   }
   if (err instanceof TargetUnreachedError) return retryNow.has(err);
   return idempotent && err instanceof ServerError && err.status === 500 && err.code === 'internal_error';
+}
+
+/** Codes of a certificate the client rejected: a setup error that a retry cannot mend. */
+const CERTIFICATE_ERRORS = new Set([
+  'ERR_TLS_CERT_ALTNAME_INVALID',
+  'CERT_HAS_EXPIRED',
+  'CERT_NOT_YET_VALID',
+  'DEPTH_ZERO_SELF_SIGNED_CERT',
+  'SELF_SIGNED_CERT_IN_CHAIN',
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+  'CERT_REVOKED',
+  'CERT_UNTRUSTED',
+]);
+
+function certificateRejected(err: unknown): boolean {
+  for (let e = err; e instanceof Error; e = e.cause) {
+    if (CERTIFICATE_ERRORS.has((e as NodeJS.ErrnoException).code ?? '')) return true;
+  }
+  return false;
 }
 
 function buildPayload(url: string, options: FetchOptions): { method: string } & Record<string, unknown> {

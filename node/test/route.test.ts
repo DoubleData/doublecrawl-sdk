@@ -1,9 +1,10 @@
-import { globalAgent as httpGlobalAgent } from 'node:http';
+import { createServer as createHttpServer, globalAgent as httpGlobalAgent } from 'node:http';
 import { Agent as HttpsAgent, createServer as createTlsServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import type { TLSSocket } from 'node:tls';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APIConnectionError, APITimeoutError, APIUnavailableError, ConfigurationError, DoubleCrawl } from '../src/index.js';
+import { fetchPage } from '../src/fetch.js';
 import { failureKind, proxied, send, withKind, withRetries, type FailureKind } from '../src/http.js';
 import type { NodesAnswer } from '../src/nodes.js';
 import { QUEUE_MAX, Route, type RouteCall, type RouteOptions } from '../src/route.js';
@@ -383,5 +384,91 @@ describe('send to a node', () => {
     }
     const closed = new URL(`http://api.test:${port}/`);
     expect(failureKind(await settle(send(req(closed), Date.now() + 5_000, undefined, { ip: '127.0.0.1' })))).toBe('connect');
+  });
+});
+
+describe('retry of an unavailable call', () => {
+  const config = (route: Pick<Route, 'send'>, baseUrl = 'https://api.test') => ({
+    apiKey: 'k',
+    baseUrl: new URL(baseUrl),
+    timeoutMs: 200_000,
+    maxRetries: 1,
+    userAgent: 'test',
+    route: route as Route,
+  });
+  /** A route over one node whose every send fails `unavailable`, caused by `cause` or by the node's own error. */
+  const failingRoute = (cause?: () => unknown) => {
+    const route = {
+      sends: 0,
+      send: async <T>(_call: RouteCall, attempt: (ip: string | undefined) => Promise<T>): Promise<T> => {
+        route.sends++;
+        if (cause) throw new APIUnavailableError('no router node was usable', { cause: cause() });
+        try {
+          return await attempt('127.0.0.1');
+        } catch (err) {
+          throw new APIUnavailableError('no router node was usable', { cause: err });
+        }
+      },
+    };
+    return route;
+  };
+  const connectError = (code?: string) => withKind(new APIConnectionError('x', { cause: Object.assign(new Error(code), { code }) }), 'connect');
+
+  it('is retried for POST when the last node refused the connect', async () => {
+    const route = failingRoute(() => connectError('ECONNREFUSED'));
+    await settle(fetchPage(config(route), 'https://example.com/', { method: 'POST' }));
+    expect(route.sends).toBe(2);
+  });
+
+  it('is not retried for POST when the last node timed out connecting', async () => {
+    const route = failingRoute(() => connectError());
+    expect(await settle(fetchPage(config(route), 'https://example.com/', { method: 'POST' }))).toBeInstanceOf(
+      APIUnavailableError,
+    );
+    expect(route.sends).toBe(1);
+  });
+
+  it('a rejected certificate is never retried, routed or not', async () => {
+    const server = createTlsServer({ cert, key }, (_req, res) => res.end('ok'));
+    let connections = 0;
+    server.on('connection', () => connections++);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const route = failingRoute();
+      const routed = await settle(fetchPage(config(route, `https://api.test:${port}`), 'https://example.com/'));
+      expect(routed).toBeInstanceOf(APIUnavailableError);
+      expect(route.sends).toBe(1);
+      expect(connections).toBe(1);
+      const client = new DoubleCrawl({ apiKey: 'k', baseUrl: `https://127.0.0.1:${port}`, maxRetries: 1, timeoutMs: 200_000 });
+      const direct = await settle(client.fetch('https://example.com/'));
+      expect(direct).toBeInstanceOf(APIConnectionError);
+      expect(connections).toBe(2);
+    } finally {
+      server.close();
+    }
+  });
+});
+
+describe('node pools', () => {
+  it('are kept apart for clients with different base hosts', async () => {
+    let connections = 0;
+    const server = createHttpServer((_req, res) => {
+      res.writeHead(200, ['X-DD-Answered-By', 'target', 'X-DD-Target-Outcome', 'delivered', 'X-DD-Request-Id', 'r']);
+      res.end('ok');
+    });
+    server.on('connection', () => connections++);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      for (const host of ['127.0.0.2', '127.0.0.3']) {
+        const client = new DoubleCrawl({ apiKey: 'k', baseUrl: `http://${host}:${port}`, nodes: ['127.0.0.1'] });
+        expect((await client.fetch('https://example.com/')).text()).toBe('ok');
+      }
+      expect(connections).toBe(2);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
   });
 });

@@ -91,6 +91,8 @@ export class Route {
           last = err;
         }
       }
+      // A send after a wait is never the call's first: the floor applies.
+      exempt = false;
       order = await this.#wait(call, last);
     }
   }
