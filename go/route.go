@@ -135,11 +135,13 @@ func (r *route) send(ctx context.Context, call routeCall, attempt func(ip string
 	}
 	order := r.sel.order(session)
 	for {
+		tried := make([]string, 0, len(order))
 		for _, ip := range order {
 			if !exempt && call.deadline.Sub(r.now()) < minTimeout {
 				return nil, unavailable(belowFloor, last, call.requestID)
 			}
 			exempt = false
+			tried = append(tried, ip)
 			a, err := attempt(ip)
 			if err == nil {
 				r.sel.succeeded(ip)
@@ -160,8 +162,10 @@ func (r *route) send(ctx context.Context, call routeCall, attempt func(ip string
 			}
 			return nil, err
 		}
+		// A send after a wait is never the call's first: the floor applies.
+		exempt = false
 		var err *Error
-		if order, err = r.wait(ctx, call, session, last); err != nil {
+		if order, err = r.wait(ctx, call, session, tried, last); err != nil {
 			return nil, err
 		}
 	}
@@ -178,18 +182,21 @@ func unavailable(why string, last *Error, requestID string) *Error {
 }
 
 // wait waits for a backoff to end, the set to change or a node to answer /nodes,
-// then returns every node. A wait that runs out with the floor left returns the
+// then returns every node; at once when a node the call's last pass did not try
+// (tried) is usable. A wait that runs out with the floor left returns the
 // nodes that never acted on a call; otherwise an unavailable error.
-func (r *route) wait(ctx context.Context, call routeCall, session *string, last *Error) ([]string, *Error) {
+func (r *route) wait(ctx context.Context, call routeCall, session *string, tried []string, last *Error) ([]string, *Error) {
 	until := min(call.deadline.Sub(r.now())-minTimeout-floorMargin, queueWait)
 	if until <= 0 {
 		return nil, unavailable(belowFloor, last, call.requestID)
 	}
 	released := make(chan struct{})
 	r.mu.Lock()
-	// A node came back since this call's pass: releases happen under this lock, so
-	// a later one cannot be missed.
-	if len(r.sel.order(nil)) > 0 {
+	// A node joined or came back since this call's pass: releases happen under this
+	// lock, so a later one cannot be missed. A node the pass tried waits for a release
+	// even when another call's success made it usable again, or the call would go
+	// round the nodes, opening connects, until its floor.
+	if slices.ContainsFunc(r.sel.order(nil), func(ip string) bool { return !slices.Contains(tried, ip) }) {
 		r.mu.Unlock()
 		return r.sel.all(session), nil
 	}

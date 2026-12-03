@@ -1031,3 +1031,55 @@ func TestRetryUnavailableFollowsItsLastNodeError(t *testing.T) {
 		}
 	}
 }
+
+// With Transport nil, net/http uses http.DefaultTransport: when that was replaced
+// by a RoundTripper that reports no connection, the connect limit must not cut it.
+func TestSendSlowReplacedDefaultTransportIsNotCut(t *testing.T) {
+	before := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = before })
+	http.DefaultTransport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		select {
+		case <-time.After(300 * time.Millisecond):
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		}
+		return &http.Response{
+			StatusCode: 200,
+			Header:     http.Header{"X-Dd-Answered-By": {"target"}},
+			Body:       io.NopCloser(strings.NewReader("ok")),
+			Request:    r,
+		}, nil
+	})
+	page, err := sendTo(t, "https://api.test", &http.Client{}, "", func(c *Client) { c.connectTimeout = 100 * time.Millisecond })
+	if err != nil || page.Text() != "ok" {
+		t.Fatalf("got %v, want the page", err)
+	}
+}
+
+// A node this call failed that another call's success makes usable again does not
+// send the call round the nodes again at once: it waits for a backoff end.
+func TestRouteQueueDoesNotSpinOnNodesThisPassTried(t *testing.T) {
+	clock := newFakeClock()
+	r := testRoute(clock, routeOptions{fixed: []string{nodeA, nodeB}})
+	f := &fakeAttempt{}
+	f.plan = func(ip string, n int) string {
+		if ip == nodeB {
+			r.sel.succeeded(nodeA) // another call's success on A, after this call failed it
+		}
+		if n < 50 {
+			return failureConnect
+		}
+		return ""
+	}
+	call := callFor(clock, sessionOn(nodeA, nodeA, nodeB))
+	call.deadline = t0.Add(200 * time.Second)
+	ctx, cancel := context.WithCancel(context.Background())
+	out := goSend(ctx, r, call, f)
+	eventually(t, "two attempts", func() bool { return f.count() >= 2 })
+	still(t, "two attempts", func() bool { return f.count() == 2 })
+	clock.advance(5 * time.Second)
+	eventually(t, "four attempts", func() bool { return f.count() >= 4 })
+	still(t, "four attempts", func() bool { return f.count() == 4 })
+	cancel()
+	receive(t, out)
+}

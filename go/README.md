@@ -291,9 +291,9 @@ a later failure is returned as an error. A `GET` or `HEAD` whose answer was lost
 target.
 
 A setup error (a certificate the client rejects, or a server that does not speak TLS on an `https` base URL)
-is never retried, also when it made every router node unusable and the call returns `KindUnavailable` with
-it under `errors.Unwrap`. A retry carries the request id with `.r1`, `.r2`… appended. Everything else is returned as
-is, with `RetryAfter` set when the service advises a wait, so you decide when to ask again. Advice that is
+is never retried, also when it made every router node unusable and the call returns `KindUnavailable` with it
+under `errors.Unwrap`. A retry carries the request id with `.r1`, `.r2`… appended. Everything else is returned
+as is, with `RetryAfter` set when the service advises a wait, so you decide when to ask again. Advice that is
 negative, not a whole number, or too large is ignored, as if none were given.
 
 **Billing calls** retry `429` and `503`, waiting the `Retry-After` the service sends (at most 30 seconds), or
@@ -345,20 +345,22 @@ first call alone and wait for its answer; later calls can run in parallel. A ses
 The fetch API runs on several router nodes behind `api.doublecrawl.com`. `Fetch` connects to them by address
 itself, instead of leaving the choice to the system's resolver:
 
-- **Finding them.** The first call reads the hostname's IPv4 addresses (A records), waiting at most 5 seconds;
-  after that the SDK asks a node for the current list every 30 seconds, every 5 seconds while a node is left out
-  or a call waits. A call starts the refresh in a goroutine and does not wait for it. An address leaves the list
-  after three answers without it. While no address is known, calls go by hostname.
+- **Finding them.** The first call reads the hostname's IPv4 addresses through the system resolver (the hosts
+  file included), waiting at most 5 seconds; after that the SDK asks a node for the current list every 30
+  seconds, every 5 seconds while a node is left out or a call waits. A call starts the refresh in a goroutine
+  and does not wait for it. An address leaves the list after three answers without it. While no address is
+  known, calls go by hostname.
 - **Sessions.** Calls with the same `SessionID` go to the same node while it is usable; calls without one are
   spread at random. A session also works on another node, so a move is not an error; the same node only lets the
   service reuse what it holds for the session.
-- **Failures.** A node whose connection is refused, not made within 5 seconds, or fails the TLS handshake is
-  left out for 5 seconds, then 10, 20 and 60 while it keeps failing, and the call moves on to the next node with
-  the same request id: the first node never saw it. A connection that drops after the request was sent, or a
-  call that runs out of time, is not moved to another node, because the node may have acted on it; it goes
-  through the [retry rules](#retries). A move needs at least 90 seconds of the call's timeout left: after a
-  connect that took the full 5 seconds, the default 95-second timeout leaves less, and the call returns a
-  `KindUnavailable` error; a `WithTimeout(100 * time.Second)` leaves room to move on.
+- **Failures.** A node whose connection is refused, not made within 5 seconds (TLS handshake included), or
+  fails the TLS handshake is left out for 5 seconds, then 10, 20 and 60 while it keeps failing, and the call
+  moves on to the next node with the same request id: the first node never saw it. A connection that drops
+  after the request was sent, or a call that runs out of time, is not moved to another node, because the node
+  may have acted on it; it goes through the [retry rules](#retries). A move needs at least 90 seconds of the
+  call's timeout left: after a connect that took the full 5 seconds, the default 95-second timeout leaves
+  less, and the call returns a `KindUnavailable` error; a `WithTimeout(100 * time.Second)` leaves room to move
+  on.
 - **No usable node.** The call waits for one, at most 10 seconds and never so long that less than 90 seconds of
   its timeout would be left (with the default 95-second timeout, about 5 seconds), then returns a
   `KindUnavailable` error, whose `errors.Unwrap` is the last node's error.
@@ -367,13 +369,13 @@ The certificate is always checked against the base URL's host, and `Host` is tha
 their health and the waiting calls belong to one `*Client`: create one client and share it.
 
 Routing applies when the base URL is `https` with a hostname (not an IP address or `localhost`). A connection
-that is not made within 5 seconds fails also when a call goes by hostname, unless `WithHTTPClient` gives a
-`Transport` that is not an `*http.Transport`: that one keeps its own limits. Calls go by hostname instead when
-the client's transport sends the base URL through a proxy (its `Proxy` function, by default
-`http.ProxyFromEnvironment`, returns one when `New` runs), or when `WithHTTPClient` gives a client whose
-`Transport` is not an `*http.Transport` or one that dials TLS itself (`DialTLSContext`). An `*http.Transport`
-of yours keeps routing: the SDK uses a copy of it per node, with your dialer, settings and TLS configuration.
-`WithNodes` overrides the default:
+that is not made within 5 seconds fails also when a call goes by hostname, unless the client's `Transport`
+(`http.DefaultTransport` when it has none) is not an `*http.Transport`: that one keeps its own limits. Calls
+go by hostname instead when the client's transport sends the base URL through a proxy (its `Proxy` function,
+by default `http.ProxyFromEnvironment`, returns one when `New` runs), or when `WithHTTPClient` gives a client
+whose `Transport` is not an `*http.Transport` or one that dials TLS itself (`DialTLSContext`). An
+`*http.Transport` of yours keeps routing: the SDK uses a copy of it per node, with your dialer, settings and
+TLS configuration. `WithNodes` overrides the default:
 
 ```go
 // Only these nodes, never refreshed; also with an http:// base URL.

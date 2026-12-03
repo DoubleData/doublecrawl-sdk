@@ -177,8 +177,12 @@ func (c *Client) exchange(req *http.Request, ip string, limit time.Duration) (a 
 	if ip != "" {
 		hc = c.nodeClients.get(ip)
 	}
-	if _, ok := hc.Transport.(*http.Transport); ok || hc.Transport == nil {
-		// ponytail: also counts a wait for a free connection under the transport's MaxConnsPerHost
+	rt := hc.Transport
+	if rt == nil {
+		rt = http.DefaultTransport
+	}
+	if _, ok := rt.(*http.Transport); ok {
+		// Also counts a wait for a free connection under the transport's MaxConnsPerHost.
 		timer := time.AfterFunc(limit, func() {
 			if !made.Load() {
 				cancel(fmt.Errorf("%w within %v", errNotConnected, limit))
@@ -216,7 +220,8 @@ type nodeClients struct {
 	clients map[string]*http.Client
 }
 
-// ponytail: one client per IP ever routed to (64 per /nodes answer at most); drop them on prune if IPs churn a lot
+// get returns ip's client. There is one per IP ever routed to (64 per /nodes
+// answer at most); none is dropped when an IP leaves the set.
 func (n *nodeClients) get(ip string) *http.Client {
 	n.mu.Lock()
 	defer n.mu.Unlock()
