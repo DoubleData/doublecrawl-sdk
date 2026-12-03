@@ -338,10 +338,13 @@ first call alone and wait for its answer; later calls can run in parallel. A ses
 
 ## Connections
 
-With `ext-curl`, `fetch` spreads calls over several API servers behind `api.doublecrawl.com` and skips one that
-does not answer. Create one client and reuse it, in a worker especially: it remembers which servers answer, and on
-PHP 8.4 or later with libcurl 7.80 or newer it keeps its connections open between calls and reuses them, each
-idle for at most 4 seconds, well under the server's idle timeout. Without `ext-curl`, calls go by hostname.
+With `ext-curl`, `fetch` spreads calls over several API servers behind `api.doublecrawl.com` and skips one that does
+not answer. A server that refuses the connection is skipped at once. One that does not connect within 5 seconds is
+skipped by later calls; the same call moves on to another server only when its timeout is at least 100 seconds,
+because a call needs 90 seconds left to start an attempt (at the default 95 seconds it ends with the unavailable
+error). Create one client and reuse it, in a worker especially: it remembers which servers answer, and on PHP 8.4 or
+later with libcurl 7.80 or newer it keeps its connections open between calls and reuses them, each idle for at most
+4 seconds, well under the server's idle timeout. Without `ext-curl`, calls go by hostname.
 
 Pass `nodes: []` to send every call by hostname, for a proxy or a custom TLS setup. Calls also go by hostname
 when the Guzzle client would not send them through curl as they are (see
