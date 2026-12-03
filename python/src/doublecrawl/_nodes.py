@@ -22,7 +22,8 @@ BLACK_HOLE_WINDOW = 10.0
 MAX_NODES = 64
 """Most entries of a `/nodes` answer that are kept."""
 CONNECT_TIMEOUT = 5.0
-"""Bounds every connect (TCP and TLS together), and the DNS lookup of the router nodes."""
+"""Bounds every connect and, separately, every TLS handshake, and the DNS lookup of the router
+nodes."""
 
 _OCTET = "(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])"
 _IPV4 = re.compile(rf"{_OCTET}(\.{_OCTET}){{3}}")

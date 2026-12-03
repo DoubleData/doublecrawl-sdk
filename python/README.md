@@ -326,8 +326,8 @@ Set `max_retries=0` to turn retries off.
 - **`billing_timeout`** (default 30 seconds) is for `billing.*` calls. It is set on the client only and can be
   any positive number of seconds. `timeout` never changes it.
 
-A call that runs out of time raises `APITimeoutError`. Each `fetch` connect (TCP and TLS together) has its own
-limit of 5 seconds within that time; one that is not made by then raises `APIConnectionError`. The async client enforces the deadline exactly. The
+A call that runs out of time raises `APITimeoutError`. Within that time, a `fetch` connect has at most 5 seconds
+and its TLS handshake another 5 seconds; one that is not done by then raises `APIConnectionError`. The async client enforces the deadline exactly. The
 sync client checks it between steps and between body chunks, so a body that stalls after some chunks can
 overrun by the time those chunks took.
 
@@ -372,8 +372,8 @@ itself, instead of leaving the choice to the system's resolver:
 - **Sessions.** Calls with the same `session_id` go to the same node while it is usable; calls without one are
   spread at random. A session also works on another node, so a move is not an error; the same node only lets the
   service reuse what it holds for the session.
-- **Failures.** A node whose connection is refused, not made within 5 seconds, or fails the TLS handshake is
-  left out for 5 seconds, then 10, 20 and 60 while it keeps failing, and the call moves on to the next node with
+- **Failures.** A node whose connection is refused or not made within 5 seconds, or whose TLS handshake fails
+  or does not finish within another 5 seconds, is left out for 5 seconds, then 10, 20 and 60 while it keeps failing, and the call moves on to the next node with
   the same request id: the first node never saw it. A connection that drops after the request was sent, or a
   call that runs out of time, is not moved to another node, because the node may have acted on it; it goes
   through the [retry rules](#retries). A move needs at least 90 seconds of the call's timeout left: after a

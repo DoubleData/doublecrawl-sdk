@@ -10,7 +10,7 @@ from collections.abc import Awaitable, Sequence
 from random import uniform
 from time import monotonic, sleep
 from types import TracebackType
-from typing import Any, Callable, Literal, Optional, TypeVar, Union
+from typing import Any, Literal, Optional, TypeVar, Union
 
 import httpcore
 import httpx
@@ -45,8 +45,9 @@ T = TypeVar("T")
 
 MAX_BILLING_WAIT = 30.0
 
-# ponytail: a shared httpx client routes for the first base only, so its pool never holds a
-# connection to a node checked for another base; other bases go by hostname.
+# A shared httpx client routes for the first base only, so its pool never holds a connection to
+# a node checked for another base; other bases go by hostname. Not covered: the caller's own
+# requests to a node's IP through that client, or a billing base that is a node's IP.
 _routed_base: weakref.WeakKeyDictionary[Any, str] = weakref.WeakKeyDictionary()
 
 
@@ -262,46 +263,39 @@ def _previous(error: Union[httpx.TransportError, APIUnavailableError]) -> Option
     return error if isinstance(error, httpx.TransportError) else error.__cause__
 
 
-def _start(request: httpx.Request, deadline: float) -> float:
-    """Bounds every step of an attempt by the time left of the call; returns that time."""
+def _start(request: httpx.Request, deadline: float, connect: Optional[float]) -> float:
+    """Bounds every step of an attempt by the time left of the call, and the connect and the
+    TLS handshake each by `connect` seconds as well; returns the time left.
+
+    httpcore gives the connect timeout to the socket (sync) or cancels the step (async), so a
+    connect or handshake that runs out stops; transports other than httpx's own ignore it."""
     remaining = deadline - monotonic()
-    request.extensions["timeout"] = httpx.Timeout(remaining).as_dict()
+    limit = remaining if connect is None else min(connect, remaining)
+    request.extensions["timeout"] = httpx.Timeout(remaining, connect=limit).as_dict()
     # The service relays the target's Content-Encoding; letting it compress as well would make
     # the two indistinguishable.
     request.headers["Accept-Encoding"] = "identity"
     return remaining
 
 
-def _limit_steps(
-    request: httpx.Request, deadline: float, connect: Optional[float]
-) -> Callable[[str, dict[str, Any]], None]:
-    """Gives each step the time left as it starts, not as the attempt started, and the connect
-    (TCP and TLS together) at most `connect` seconds; returns the trace that does it.
+def _refresh_timeouts(request: httpx.Request, deadline: float) -> None:
+    """Gives each sync step after the connect the time left as it starts, not as the attempt
+    started.
 
     This relies on httpcore reading `extensions["timeout"]` afresh at each step; other
     transports ignore it, leaving the per-chunk check in `_exchange` as the only bound. The
-    "stalled body" case of `test_timeout_is_whole_call_deadline` fails if httpcore stops. A
-    connect timeout stops the connect itself: httpcore gives it to the socket (sync) or cancels
-    the step (async)."""
-    remaining = deadline - monotonic()
-    first = remaining if connect is None else min(connect, remaining)
-    timeouts = httpx.Timeout(remaining, connect=first).as_dict()
-    request.extensions["timeout"] = timeouts
-    connect_by = [deadline]
+    "stalled body" case of `test_timeout_is_whole_call_deadline` fails if httpcore stops."""
+    timeouts = request.extensions["timeout"]
 
     def trace(event: str, info: dict[str, Any]) -> None:
-        # At least 1 ms: 0 would make the socket non-blocking, so a passed deadline would
-        # surface as a connection error rather than a timeout.
-        if not event.endswith(".started"):
-            return
-        now = monotonic()
-        if event == "connection.connect_tcp.started" and connect is not None:
-            connect_by[0] = min(deadline, now + connect)
-        timeouts.update(dict.fromkeys(timeouts, max(deadline - now, 0.001)))
-        timeouts["connect"] = max(connect_by[0] - now, 0.001)
+        # httpcore reads the timeouts afresh as each step (send, receive headers, receive body)
+        # starts. At least 1 ms: 0 would make the socket non-blocking, so a passed deadline
+        # would surface as a connection error rather than a timeout.
+        if event.endswith(".started"):
+            left = max(deadline - monotonic(), 0.001)
+            timeouts.update({k: left for k in timeouts if k != "connect"})
 
     request.extensions["trace"] = trace
-    return trace
 
 
 async def _within(seconds: float, step: Awaitable[T]) -> T:
@@ -468,8 +462,8 @@ class DoubleCrawl(_BaseClient):
         # Each step gets the time left as it starts, but httpcore keeps one read
         # timeout for the whole body, so the deadline is also rechecked per chunk: a body that
         # stalls after some chunks can overrun by up to the time those chunks took.
-        _start(request, deadline)
-        _limit_steps(request, deadline, connect)
+        _start(request, deadline, connect)
+        _refresh_timeouts(request, deadline)
         response = self._http.send(request, stream=True)
         try:
             if response.is_stream_consumed:
@@ -635,13 +629,7 @@ class AsyncDoubleCrawl(_BaseClient):
     async def _exchange(
         self, request: httpx.Request, deadline: float, raw: bool, connect: Optional[float]
     ) -> Answer:
-        remaining = _start(request, deadline)
-        step = _limit_steps(request, deadline, connect)
-
-        async def trace(event: str, info: dict[str, Any]) -> None:
-            step(event, info)
-
-        request.extensions["trace"] = trace
+        remaining = _start(request, deadline, connect)
         try:
             return await _within(remaining, self._read(request, raw))
         except asyncio.TimeoutError:

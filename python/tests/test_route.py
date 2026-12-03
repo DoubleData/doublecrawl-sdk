@@ -711,7 +711,8 @@ def test_connect_limit_ends_a_hung_handshake_to_a_node(
         fetch_with(
             mode, {"base_url": f"https://api.test:{port}", "timeout": 90.0, "nodes": ["127.0.0.1"]}
         )
-    assert time.monotonic() - started < 2
+    # The connect and the handshake have the limit each: at most twice it, with slack.
+    assert time.monotonic() - started < 2 * 0.3 + 0.4
     assert isinstance(err.value.__cause__, httpx.ConnectTimeout)
     # The handshake itself was stopped: the server sees the connection closed.
     assert _closed(accepted[0])
@@ -752,20 +753,6 @@ def test_connect_limit_on_an_unroutable_node(mode: str, monkeypatch: pytest.Monk
         )
     assert time.monotonic() - started < 2
     assert isinstance(err.value.__cause__, (httpx.ConnectTimeout, httpx.ConnectError))
-
-
-def test_connect_limit_spans_tcp_and_tls(monkeypatch: pytest.MonkeyPatch) -> None:
-    clock = [100.0]
-    monkeypatch.setattr(_client, "monotonic", lambda: clock[0])
-    request = httpx.Request("GET", "https://api.test/")
-    trace = _client._limit_steps(request, deadline=200.0, connect=5.0)
-    clock[0] = 101.0
-    trace("connection.connect_tcp.started", {})
-    assert request.extensions["timeout"]["connect"] == 5.0
-    clock[0] = 104.0
-    trace("connection.start_tls.started", {})
-    assert request.extensions["timeout"]["connect"] == 2.0
-    assert request.extensions["timeout"]["read"] == 96.0
 
 
 # TLS identity, with certificates made by the openssl command.
