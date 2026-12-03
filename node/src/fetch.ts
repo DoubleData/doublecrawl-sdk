@@ -121,7 +121,7 @@ function retryable(err: unknown, method: string): boolean {
     return idempotent && (err.status === null || err.status >= 500);
   }
   if (err instanceof TargetUnreachedError) return retryNow.has(err);
-  return idempotent && err instanceof ServerError && err.status === 500 && err.code === 'internal_error';
+  return idempotent && err instanceof ServerError && err.status === 500;
 }
 
 function buildPayload(url: string, options: FetchOptions): { method: string } & Record<string, unknown> {

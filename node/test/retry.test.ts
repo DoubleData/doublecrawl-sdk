@@ -123,6 +123,12 @@ describe('retry', () => {
     expect(server.received).toHaveLength(1);
   });
 
+  it('a 500 with any code on GET is retried once', async () => {
+    server.reply({ ...internalError, body: '{"code":"something_new"}' }, targetReply('ok'));
+    expect((await client.fetch('https://example.com/')).text()).toBe('ok');
+    expect(server.received).toHaveLength(2);
+  });
+
   it('retry id is cut to at most 128 characters', async () => {
     server.reply(internalError, targetReply('ok'));
     const longId = 'a'.repeat(128);
