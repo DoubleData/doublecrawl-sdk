@@ -142,6 +142,7 @@ def test_request_body_shape(fetch: Fetch) -> None:
     assert got.headers["X-DD-Session-Id"] == "s-1"
     assert got.content == (
         b'{"url":"https://example.com/a","method":"POST","headers":{"Accept":["text/html"]},'
+        b'"headerOrder":["Accept"],'
         b'"body":"emHFvMOzxYLEhw==","country":"de","redirect":"manual"}'
     )
 
@@ -179,6 +180,28 @@ def test_multi_value_headers_sent_in_order(fetch: Fetch) -> None:
     }
     fetch(recorder, headers=[("Accept", "text/html"), ("X-A", "1"), ("Accept", "*/*")])
     assert recorder.body["headers"] == {"Accept": ["text/html", "*/*"], "X-A": ["1"]}
+
+
+def test_header_order_sent_as_given(fetch: Fetch) -> None:
+    recorder = Recorder()
+    fetch(
+        recorder, headers=[("X-Zeta", "z"), ("Cookie", "a=1"), ("Accept", "a"), ("Cookie", "b=2")]
+    )
+    assert recorder.body["headerOrder"] == ["X-Zeta", "Cookie", "Accept"]
+
+    fetch(recorder, headers={"X-Zeta": "z", "Cookie": ["a=1", "b=2"], "Accept": "a"})
+    assert recorder.body["headerOrder"] == ["X-Zeta", "Cookie", "Accept"]
+
+    fetch(recorder, headers=httpx.Headers([("X-Zeta", "z"), ("Cookie", "a=1"), ("Accept", "a")]))
+    assert recorder.body["headerOrder"] == ["X-Zeta", "Cookie", "Accept"]
+
+
+def test_no_header_order_without_headers(fetch: Fetch) -> None:
+    recorder = Recorder()
+    fetch(recorder)
+    assert "headerOrder" not in recorder.body
+    fetch(recorder, headers={})
+    assert "headerOrder" not in recorder.body
 
 
 def test_no_accept_encoding_by_default(fetch: Fetch) -> None:

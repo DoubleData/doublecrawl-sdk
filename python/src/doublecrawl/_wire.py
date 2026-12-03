@@ -85,7 +85,11 @@ def build_request(
     if not _is_number(timeout) or timeout < FETCH_TIMEOUT_FLOOR:
         raise ValidationError(TIMEOUT_TOO_SHORT)
 
-    payload: dict[str, Any] = {"url": url, "method": method.upper(), "headers": _headers(headers)}
+    grouped = _headers(headers)
+    payload: dict[str, Any] = {"url": url, "method": method.upper(), "headers": grouped}
+    if grouped:
+        # The order the caller gave its headers in, kept by the service for application headers.
+        payload["headerOrder"] = list(grouped)
     if body is not None:
         raw = body.encode() if isinstance(body, str) else body
         payload["body"] = base64.b64encode(raw).decode("ascii")

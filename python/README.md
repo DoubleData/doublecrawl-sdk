@@ -180,7 +180,7 @@ keyword-only:
 | Argument | Type | Default | Purpose |
 | --- | --- | --- | --- |
 | `method` | `str` | `"GET"` | HTTP method for the target, sent upper-cased |
-| `headers` | mapping, `httpx.Headers` or sequence of pairs | none | Headers for the target, values as `str`. A list value sends the header once per item |
+| `headers` | mapping, `httpx.Headers` or sequence of pairs | none | Headers for the target, values as `str`. A list value sends the header once per item. Their order is sent too |
 | `body` | `bytes \| str` | none | Body for the target; a `str` is sent as UTF-8 |
 | `country` | `str` | none | Two-letter country code to fetch from, such as `"DE"` (see below) |
 | `session_id` | `str` | none | Send calls from one exit address, see [Sessions](#sessions) |

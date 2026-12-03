@@ -258,7 +258,7 @@ class DoubleCrawl(_BaseClient):
             method: HTTP method for the target.
             headers: Headers for the target: a mapping of name to value or list of values
                 (`httpx.Headers` included), or a sequence of `(name, value)` pairs. Repeated
-                values are sent in order.
+                values are sent in order, and so is the order of the names.
             body: Request body for the target; a string is sent as UTF-8.
             country: Two-letter country the target should be reached from.
             session_id: Sends requests with the same id from one exit address.
@@ -396,7 +396,7 @@ class AsyncDoubleCrawl(_BaseClient):
             method: HTTP method for the target.
             headers: Headers for the target: a mapping of name to value or list of values
                 (`httpx.Headers` included), or a sequence of `(name, value)` pairs. Repeated
-                values are sent in order.
+                values are sent in order, and so is the order of the names.
             body: Request body for the target; a string is sent as UTF-8.
             country: Two-letter country the target should be reached from.
             session_id: Sends requests with the same id from one exit address.
