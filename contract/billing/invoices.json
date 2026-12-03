@@ -1,0 +1,34 @@
+{
+  "status": 200,
+  "headers": [
+    [
+      "content-type",
+      "application/json; charset=utf-8"
+    ]
+  ],
+  "body": {
+    "items": [
+      {
+        "id": "in_1QaB2cD3eF4gH5iJ",
+        "date": "2026-11-15T10:02:11.000Z",
+        "number": "DC-0002",
+        "description": "Credits top-up",
+        "amountCents": 4900,
+        "status": "paid",
+        "pdfUrl": "https://pay.example.com/invoices/in_1QaB2cD3eF4gH5iJ.pdf",
+        "hostedUrl": "https://pay.example.com/invoices/in_1QaB2cD3eF4gH5iJ"
+      },
+      {
+        "id": "in_1PzY9xW8vU7tS6rQ",
+        "date": "2026-10-15T09:41:03.000Z",
+        "number": null,
+        "description": null,
+        "amountCents": 0,
+        "status": "void",
+        "pdfUrl": null,
+        "hostedUrl": null
+      }
+    ],
+    "nextCursor": "in_2NfQxL8"
+  }
+}

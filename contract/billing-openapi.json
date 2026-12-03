@@ -1,0 +1,642 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "DoubleCrawl Billing API",
+    "version": "1"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "schemas": {
+      "V1Key": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["active", "expired", "revoked"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastUsedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": ["id", "name", "owner", "status", "createdAt", "lastUsedAt"]
+      },
+      "V1Problem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": ["type", "status", "code", "title"]
+      },
+      "V1Agent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "client": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": ["active", "revoked"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastUsedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": ["id", "name", "client", "owner", "status", "createdAt", "lastUsedAt"]
+      },
+      "V1Usage": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-01"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-01"
+          },
+          "by": {
+            "type": "string",
+            "enum": ["key", "day"]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1UsageItem"
+            }
+          },
+          "totals": {
+            "type": "object",
+            "properties": {
+              "requests": {
+                "type": "integer"
+              },
+              "credits": {
+                "type": "string",
+                "pattern": "^-?\\d+$",
+                "example": "864860"
+              }
+            },
+            "required": ["requests", "credits"]
+          }
+        },
+        "required": ["from", "to", "by", "items", "totals"]
+      },
+      "V1UsageItem": {
+        "type": "object",
+        "properties": {
+          "keyId": {
+            "type": "string",
+            "nullable": true
+          },
+          "agentId": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string"
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-01"
+          },
+          "requests": {
+            "type": "integer"
+          },
+          "credits": {
+            "type": "string",
+            "pattern": "^-?\\d+$",
+            "example": "864860"
+          }
+        },
+        "required": ["keyId", "agentId", "name", "requests", "credits"]
+      },
+      "V1Balance": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "string",
+            "pattern": "^-?\\d+$",
+            "example": "864860"
+          },
+          "lots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1Lot"
+            }
+          }
+        },
+        "required": ["total", "lots"]
+      },
+      "V1Lot": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?\\d+$",
+            "example": "864860"
+          },
+          "remaining": {
+            "type": "string",
+            "pattern": "^-?\\d+$",
+            "example": "864860"
+          },
+          "expiresAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["id", "source", "amount", "remaining", "expiresAt", "createdAt"]
+      },
+      "V1Invoices": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1Invoice"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["items", "nextCursor"]
+      },
+      "V1Invoice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "amountCents": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["paid", "partially_refunded", "refunded", "open", "void", "uncollectible"]
+          },
+          "pdfUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "hostedUrl": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "number",
+          "description",
+          "amountCents",
+          "status",
+          "pdfUrl",
+          "hostedUrl"
+        ]
+      }
+    },
+    "parameters": {},
+    "securitySchemes": {
+      "billingKey": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "paths": {
+    "/keys": {
+      "get": {
+        "security": [
+          {
+            "billingKey": []
+          }
+        ],
+        "operationId": "listKeys",
+        "summary": "API keys of the workspace, newest first",
+        "responses": {
+          "200": {
+            "description": "API keys",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/V1Key"
+                      }
+                    }
+                  },
+                  "required": ["items"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or revoked Billing API key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key lacks the billing:read scope",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited: 60 requests a minute per key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agents": {
+      "get": {
+        "security": [
+          {
+            "billingKey": []
+          }
+        ],
+        "operationId": "listAgents",
+        "summary": "Connected agents of the workspace, newest first",
+        "responses": {
+          "200": {
+            "description": "Agents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/V1Agent"
+                      }
+                    }
+                  },
+                  "required": ["items"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or revoked Billing API key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key lacks the billing:read scope",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited: 60 requests a minute per key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/usage": {
+      "get": {
+        "security": [
+          {
+            "billingKey": []
+          }
+        ],
+        "operationId": "getUsage",
+        "summary": "Requests and credits per key and agent (optionally per UTC day)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "Inclusive UTC day; default to − 30 days"
+            },
+            "required": false,
+            "description": "Inclusive UTC day; default to − 30 days",
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "Exclusive UTC day; default tomorrow"
+            },
+            "required": false,
+            "description": "Exclusive UTC day; default tomorrow",
+            "name": "to",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["day"]
+            },
+            "required": false,
+            "name": "by",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Usage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Usage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or revoked Billing API key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key lacks the billing:read scope",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid range: from < to, at most 366 days",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited: 60 requests a minute per key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Usage is temporarily unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/balance": {
+      "get": {
+        "security": [
+          {
+            "billingKey": []
+          }
+        ],
+        "operationId": "getBalance",
+        "summary": "Credits left: the total and the live credit lots",
+        "responses": {
+          "200": {
+            "description": "Balance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Balance"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or revoked Billing API key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key lacks the billing:read scope",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited: 60 requests a minute per key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/invoices": {
+      "get": {
+        "security": [
+          {
+            "billingKey": []
+          }
+        ],
+        "operationId": "listInvoices",
+        "summary": "Invoices, newest first, one page per call",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^in_[A-Za-z0-9]{1,200}$"
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Invoices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Invoices"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or revoked Billing API key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key lacks the billing:read scope",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited: 60 requests a minute per key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

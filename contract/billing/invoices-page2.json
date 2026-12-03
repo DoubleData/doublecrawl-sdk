@@ -1,0 +1,24 @@
+{
+  "status": 200,
+  "headers": [
+    [
+      "content-type",
+      "application/json; charset=utf-8"
+    ]
+  ],
+  "body": {
+    "items": [
+      {
+        "id": "in_1OkL5mN6oP7qR8sT",
+        "date": "2026-09-15T08:30:00.000Z",
+        "number": "DC-0001",
+        "description": "Credits top-up",
+        "amountCents": 1900,
+        "status": "refunded",
+        "pdfUrl": "https://pay.example.com/invoices/in_1OkL5mN6oP7qR8sT.pdf",
+        "hostedUrl": "https://pay.example.com/invoices/in_1OkL5mN6oP7qR8sT"
+      }
+    ],
+    "nextCursor": null
+  }
+}

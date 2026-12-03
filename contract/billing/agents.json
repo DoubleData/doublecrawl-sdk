@@ -1,0 +1,31 @@
+{
+  "status": 200,
+  "headers": [
+    [
+      "content-type",
+      "application/json; charset=utf-8"
+    ]
+  ],
+  "body": {
+    "items": [
+      {
+        "id": "a7c41e0b92d35f68",
+        "name": "Claude Code",
+        "client": "claude-code",
+        "owner": "dev@example.com",
+        "status": "active",
+        "createdAt": "2026-11-12T11:20:00.000Z",
+        "lastUsedAt": "2026-12-01T17:45:09.881Z"
+      },
+      {
+        "id": "5b8f2e6c0a1d9e37",
+        "name": "Codex",
+        "client": "codex",
+        "owner": null,
+        "status": "revoked",
+        "createdAt": "2026-11-11T08:00:00.000Z",
+        "lastUsedAt": null
+      }
+    ]
+  }
+}

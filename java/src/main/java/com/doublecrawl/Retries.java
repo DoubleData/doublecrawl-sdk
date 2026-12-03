@@ -1,0 +1,90 @@
+package com.doublecrawl;
+
+import com.doublecrawl.errors.ApiConnectionException;
+import com.doublecrawl.errors.ApiTimeoutException;
+import com.doublecrawl.errors.DoubleCrawlException;
+import com.doublecrawl.errors.ServerException;
+import com.doublecrawl.errors.TargetUnreachedException;
+import java.net.ConnectException;
+import java.util.concurrent.ThreadLocalRandom;
+
+/** Which failed calls are sent again, and the waiting in between. */
+final class Retries {
+    private static final int MAX_ID_LENGTH = 128;
+
+    private Retries() {}
+
+    /**
+     * A {@code 502 target_unreached} whose {@code X-DD-Retry-After-Ms} is 0: the service advises
+     * trying again now. The fallback from {@code Retry-After} does not count.
+     */
+    static final class Now extends DoubleCrawlException {
+        private static final long serialVersionUID = 1L;
+
+        Now(TargetUnreachedException cause) {
+            super(cause.getMessage(), cause);
+        }
+    }
+
+    /**
+     * @return the request id of attempt {@code attempt}: {@code <id>.r<n>} for retries, the id cut
+     *     so that the whole stays within 128 characters
+     */
+    static String attemptId(String requestId, int attempt) {
+        if (attempt == 0) {
+            return requestId;
+        }
+        String suffix = ".r" + attempt;
+        int keep = Math.min(requestId.length(), MAX_ID_LENGTH - suffix.length());
+        return requestId.substring(0, keep) + suffix;
+    }
+
+    /**
+     * Whether a fetch that failed with {@code failure} may be sent again now. Only failures where
+     * the target was not reached qualify; a non-idempotent method is resent only when the service
+     * certainly did not act on it.
+     */
+    static boolean retryable(DoubleCrawlException failure, String method) {
+        boolean idempotent = "GET".equals(method) || "HEAD".equals(method);
+        if (failure instanceof Now) {
+            return true;
+        }
+        if (failure instanceof ServerException) {
+            ServerException e = (ServerException) failure;
+            return idempotent && e.status() == 500 && "internal_error".equals(e.code());
+        }
+        if (failure instanceof ApiTimeoutException
+                || !(failure instanceof ApiConnectionException)) {
+            return false;
+        }
+        if (failure.getCause() instanceof ConnectException) {
+            return true;
+        }
+        ApiConnectionException e = (ApiConnectionException) failure;
+        boolean noAnswer = e.status().isEmpty();
+        return idempotent && (noAnswer || e.status().getAsInt() >= 500);
+    }
+
+    /**
+     * @return the exception the caller sees for {@code failure}
+     */
+    static DoubleCrawlException unwrap(DoubleCrawlException failure) {
+        return failure instanceof Now ? (DoubleCrawlException) failure.getCause() : failure;
+    }
+
+    /**
+     * @return a fetch retry delay: one second, give or take 20 %
+     */
+    static long fetchDelayMs() {
+        return ThreadLocalRandom.current().nextLong(800, 1201);
+    }
+
+    static void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ApiConnectionException("interrupted while waiting to retry", e);
+        }
+    }
+}

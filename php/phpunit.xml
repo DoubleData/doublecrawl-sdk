@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         cacheDirectory=".phpunit.cache"
+         colors="true"
+         failOnWarning="true"
+         failOnNotice="true"
+         failOnDeprecation="true"
+         failOnRisky="true">
+    <php>
+        <!-- Keys exported in the shell must not reach the tests. -->
+        <env name="DOUBLECRAWL_API_KEY" value="" force="true"/>
+        <env name="DOUBLECRAWL_BILLING_KEY" value="" force="true"/>
+        <server name="DOUBLECRAWL_API_KEY" value=""/>
+        <server name="DOUBLECRAWL_BILLING_KEY" value=""/>
+    </php>
+    <testsuites>
+        <testsuite name="doublecrawl">
+            <directory>tests</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>src</directory>
+        </include>
+    </source>
+</phpunit>

@@ -1,0 +1,139 @@
+name: Release
+
+# On main, release-please keeps one release pull request per package; merging it tags the release
+# and the package's publish job below runs. Go needs no job: the go/v<version> tag is the release.
+# workflow_dispatch publishes a package at its version in .release-please-manifest.json, for the
+# first release and for retrying a failed publish.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Package to publish at its manifest version
+        required: true
+        type: choice
+        options: [node, python, php, ruby, java]
+
+permissions:
+  contents: read
+
+jobs:
+  release-please:
+    if: github.event_name == 'push' && vars.RELEASE_PLEASE == 'on'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      node: ${{ steps.release.outputs['node--release_created'] }}
+      python: ${{ steps.release.outputs['python--release_created'] }}
+      php: ${{ steps.release.outputs['php--release_created'] }}
+      ruby: ${{ steps.release.outputs['ruby--release_created'] }}
+      java: ${{ steps.release.outputs['java--release_created'] }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  npm:
+    needs: release-please
+    if: ${{ !cancelled() && (needs.release-please.outputs.node == 'true' || (inputs.package == 'node' && github.ref == 'refs/heads/main')) }}
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: node
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - run: npm publish --provenance --access public
+
+  pypi:
+    needs: release-please
+    if: ${{ !cancelled() && (needs.release-please.outputs.python == 'true' || (inputs.package == 'python' && github.ref == 'refs/heads/main')) }}
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - run: uv build
+        working-directory: python
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: python/dist/
+
+  rubygems:
+    needs: release-please
+    if: ${{ !cancelled() && (needs.release-please.outputs.ruby == 'true' || (inputs.package == 'ruby' && github.ref == 'refs/heads/main')) }}
+    runs-on: ubuntu-latest
+    environment: rubygems
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
+        with:
+          ruby-version: ruby
+          bundler-cache: true
+          working-directory: ruby
+      - uses: rubygems/release-gem@2654a0fe0dc39725c07fe84d7fe863a084f2424e # v1.5.0
+        with:
+          working-directory: ruby
+
+  maven-central:
+    needs: release-please
+    if: ${{ !cancelled() && (needs.release-please.outputs.java == 'true' || (inputs.package == 'java' && github.ref == 'refs/heads/main')) }}
+    runs-on: ubuntu-latest
+    environment: maven-central
+    defaults:
+      run:
+        working-directory: java
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - run: ./gradlew publishAndReleaseToMavenCentral --no-configuration-cache
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.GPG_SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.GPG_SIGNING_PASSWORD }}
+
+  # Packagist reads PHP packages from the root of a repository, so php/ is mirrored to its own repository.
+  php-split:
+    needs: release-please
+    if: ${{ !cancelled() && (needs.release-please.outputs.php == 'true' || (inputs.package == 'php' && github.ref == 'refs/heads/main')) }}
+    runs-on: ubuntu-latest
+    environment: php-split
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Push php/ and tag it
+        env:
+          SPLIT_TOKEN: ${{ secrets.PHP_SPLIT_TOKEN }}
+        run: |
+          version="$(jq -r .php .release-please-manifest.json)"
+          git subtree split --prefix php -b php-split
+          remote="https://x-access-token:${SPLIT_TOKEN}@github.com/doubledata/doublecrawl-sdk-php.git"
+          git push "$remote" php-split:refs/heads/main
+          git push "$remote" "php-split:refs/tags/v${version}"

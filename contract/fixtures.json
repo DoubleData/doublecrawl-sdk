@@ -1,0 +1,2334 @@
+{
+  "version": 1,
+  "budgetMs": 30000,
+  "maxPayloadBytes": 16777216,
+  "requestIdPattern": "^[A-Za-z0-9._-]{1,128}$",
+  "sessionIdPattern": "^[A-Za-z0-9._-]{1,128}$",
+  "sessionStates": [
+    "new",
+    "continued",
+    "rotated"
+  ],
+  "headers": {
+    "answeredBy": "X-DD-Answered-By",
+    "apiOutcome": "X-DD-Api-Outcome",
+    "fetchOutcome": "X-DD-Fetch-Outcome",
+    "finalUrl": "X-DD-Final-Url",
+    "redirects": "X-DD-Redirects",
+    "requestId": "X-DD-Request-Id",
+    "retryAfterMs": "X-DD-Retry-After-Ms",
+    "sessionId": "X-DD-Session-Id",
+    "sessionState": "X-DD-Session-State",
+    "targetOutcome": "X-DD-Target-Outcome"
+  },
+  "answeredBy": {
+    "service": "double-router",
+    "target": "target"
+  },
+  "targetOutcomes": [
+    "delivered",
+    "absent",
+    "refused",
+    "unreached",
+    "request_error"
+  ],
+  "apiOutcomes": [
+    "obtained",
+    "budget_exhausted",
+    "no_route_reached",
+    "identity_unavailable",
+    "internal_error"
+  ],
+  "fetchOutcomes": [
+    "delivered",
+    "absent",
+    "refused"
+  ],
+  "codes": {
+    "cost_limit_exceeded": 402,
+    "credits_exhausted": 402,
+    "internal_error": 500,
+    "invalid_request": 400,
+    "invalid_target_answer": 502,
+    "key_limit_reached": 402,
+    "method_not_allowed": 405,
+    "no_route": 422,
+    "not_found": 404,
+    "payload_too_large": 413,
+    "request_timeout": 408,
+    "requester_suspended": 403,
+    "target_not_allowed": 400,
+    "target_unreached": 502,
+    "unauthorized": 401
+  },
+  "cases": [
+    {
+      "name": "target delivers JSON",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-01"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-01"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "delivered"
+          ]
+        ],
+        "bodyBase64": "eyJtZW51IjoxfQ=="
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-01",
+        "targetOutcome": "delivered",
+        "apiOutcome": "obtained",
+        "bodyText": "{\"menu\":1}"
+      }
+    },
+    {
+      "name": "target delivers, own judge declared, redirected twice",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-02"
+        },
+        "body": "{\"expect\":{\"expectStatus\":[200]},\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Fetch-Outcome",
+            "delivered"
+          ],
+          [
+            "X-Dd-Final-Url",
+            "https://example.com/menu/pizza?x=1"
+          ],
+          [
+            "X-Dd-Redirects",
+            "2"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-02"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "delivered"
+          ]
+        ],
+        "bodyBase64": "eyJpdGVtcyI6W119"
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-02",
+        "targetOutcome": "delivered",
+        "apiOutcome": "obtained",
+        "fetchOutcome": "delivered",
+        "finalUrl": "https://example.com/menu/pizza?x=1",
+        "redirects": 2,
+        "bodyText": "{\"items\":[]}"
+      }
+    },
+    {
+      "name": "target says absent",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-03"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 404,
+        "headers": [
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-03"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "absent"
+          ]
+        ],
+        "bodyBase64": "bm8gc3VjaCB2ZW51ZQ=="
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-03",
+        "targetOutcome": "absent",
+        "apiOutcome": "obtained",
+        "bodyText": "no such venue"
+      }
+    },
+    {
+      "name": "target refuses, obtained",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-04"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 403,
+        "headers": [
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-04"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "refused"
+          ]
+        ],
+        "bodyBase64": "YmxvY2tlZA=="
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-04",
+        "targetOutcome": "refused",
+        "apiOutcome": "obtained",
+        "bodyText": "blocked"
+      }
+    },
+    {
+      "name": "target refuses, budget exhausted",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-05"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 403,
+        "headers": [
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "budget_exhausted"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-05"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "refused"
+          ]
+        ],
+        "bodyBase64": "YmxvY2tlZA=="
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-05",
+        "targetOutcome": "refused",
+        "apiOutcome": "budget_exhausted",
+        "bodyText": "blocked"
+      }
+    },
+    {
+      "name": "target 502 imitating the service",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-06"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 502,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-06"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "refused"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoidGFyZ2V0X3VucmVhY2hlZCIsImVycm9yIjoibm8gZXhpdCByb3V0ZSByZWFjaGVkIHRoZSB0YXJnZXQiLCJyZXF1ZXN0SWQiOiJmb3JnZWQifQ=="
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-06",
+        "targetOutcome": "refused",
+        "apiOutcome": "obtained",
+        "bodyText": "{\"code\":\"target_unreached\",\"error\":\"no exit route reached the target\",\"requestId\":\"forged\"}"
+      }
+    },
+    {
+      "name": "target redirect under manual",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-07"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 302,
+        "headers": [
+          [
+            "Location",
+            "https://example.com/next"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-07"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "delivered"
+          ]
+        ],
+        "bodyBase64": ""
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-07",
+        "targetOutcome": "delivered",
+        "apiOutcome": "obtained",
+        "bodyText": ""
+      }
+    },
+    {
+      "name": "target sets two cookies",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-08"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          [
+            "Set-Cookie",
+            "a=1; Path=/"
+          ],
+          [
+            "Set-Cookie",
+            "b=2; Path=/"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-08"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "delivered"
+          ]
+        ],
+        "bodyBase64": "b2s="
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-08",
+        "targetOutcome": "delivered",
+        "apiOutcome": "obtained",
+        "bodyText": "ok"
+      }
+    },
+    {
+      "name": "target body gzip, relayed encoded",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-09"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          [
+            "Content-Encoding",
+            "gzip"
+          ],
+          [
+            "Content-Type",
+            "text/plain"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-09"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "delivered"
+          ]
+        ],
+        "bodyBase64": "H4sIAAAAAAAA/wAKAPX/aGVsbG8gZ3ppcAMAGWrS3woAAAA="
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-09",
+        "targetOutcome": "delivered",
+        "apiOutcome": "obtained",
+        "bodyText": "hello gzip"
+      }
+    },
+    {
+      "name": "target body deflate",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-10"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          [
+            "Content-Encoding",
+            "deflate"
+          ],
+          [
+            "Content-Type",
+            "text/plain"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-10"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "delivered"
+          ]
+        ],
+        "bodyBase64": "eJwADQDy/2hlbGxvIGRlZmxhdGUDACMMBQo="
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-10",
+        "targetOutcome": "delivered",
+        "apiOutcome": "obtained",
+        "bodyText": "hello deflate"
+      }
+    },
+    {
+      "name": "target body br",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-11"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          [
+            "Content-Encoding",
+            "br"
+          ],
+          [
+            "Content-Type",
+            "text/plain"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-11"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "delivered"
+          ]
+        ],
+        "bodyBase64": "iwOAaGVsbG8gYnID"
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-11",
+        "targetOutcome": "delivered",
+        "apiOutcome": "obtained",
+        "bodyText": "hello br"
+      }
+    },
+    {
+      "name": "target body zstd",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-12"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          [
+            "Content-Encoding",
+            "zstd"
+          ],
+          [
+            "Content-Type",
+            "text/plain"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-12"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "delivered"
+          ]
+        ],
+        "bodyBase64": "KLUv/QQAUQAAaGVsbG8genN0ZM/bYJw="
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-12",
+        "targetOutcome": "delivered",
+        "apiOutcome": "obtained",
+        "bodyText": "hello zstd"
+      }
+    },
+    {
+      "name": "target relays a body it cannot decode",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-13"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          [
+            "Content-Encoding",
+            "gzip"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-13"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "delivered"
+          ]
+        ],
+        "bodyBase64": "bm90IGd6aXAgYXQgYWxs"
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-13",
+        "targetOutcome": "delivered",
+        "apiOutcome": "obtained",
+        "bodyText": "not gzip at all"
+      }
+    },
+    {
+      "name": "no token",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": false,
+        "headers": {
+          "X-DD-Request-Id": "contract-14"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 401,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Www-Authenticate",
+            "Bearer"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-14"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoidW5hdXRob3JpemVkIiwiZXJyb3IiOiJtaXNzaW5nIG9yIHVua25vd24gYmVhcmVyIHRva2VuIiwicmVxdWVzdElkIjoiY29udHJhY3QtMTQifQ=="
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-14",
+        "code": "unauthorized"
+      }
+    },
+    {
+      "name": "malformed request id",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "has spaces"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 400,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "generated-0000000000000000"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoiaW52YWxpZF9yZXF1ZXN0IiwiZXJyb3IiOiJYLURELVJlcXVlc3QtSWQgbXVzdCBiZSAxLTEyOCBjaGFyYWN0ZXJzIG9mIFtBLVphLXowLTkuXy1dIiwicmVxdWVzdElkIjoiZ2VuZXJhdGVkLTAwMDAwMDAwMDAwMDAwMDAifQ=="
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": null,
+        "code": "invalid_request"
+      }
+    },
+    {
+      "name": "not JSON",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-16"
+        },
+        "body": "{not json"
+      },
+      "response": {
+        "status": 400,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-16"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoiaW52YWxpZF9yZXF1ZXN0IiwiZXJyb3IiOiJwYXlsb2FkIGlzIG5vdCB2YWxpZCBKU09OOiBpbnZhbGlkIGNoYXJhY3RlciAnbicgbG9va2luZyBmb3IgYmVnaW5uaW5nIG9mIG9iamVjdCBrZXkgc3RyaW5nIiwicmVxdWVzdElkIjoiY29udHJhY3QtMTYifQ=="
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-16",
+        "code": "invalid_request"
+      }
+    },
+    {
+      "name": "invalid field",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-17"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET POST\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 400,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-17"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoiaW52YWxpZF9yZXF1ZXN0IiwiZXJyb3IiOiJtZXRob2QgXCJHRVQgUE9TVFwiIGlzIG5vdCBhbiBIVFRQIG1ldGhvZCIsInJlcXVlc3RJZCI6ImNvbnRyYWN0LTE3In0="
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-17",
+        "code": "invalid_request"
+      }
+    },
+    {
+      "name": "internal target",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-18"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"http://169.254.169.254/latest/meta-data\"}"
+      },
+      "response": {
+        "status": 400,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-18"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoidGFyZ2V0X25vdF9hbGxvd2VkIiwiZXJyb3IiOiJ0YXJnZXQgbm90IGFsbG93ZWQ6IHVybCBob3N0IDE2OS4yNTQuMTY5LjI1NCBpcyBub3QgYSBwdWJsaWMgYWRkcmVzcyIsInJlcXVlc3RJZCI6ImNvbnRyYWN0LTE4In0="
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-18",
+        "code": "target_not_allowed"
+      }
+    },
+    {
+      "name": "payload too large",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-19"
+        },
+        "body": "{\"url\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…(truncated)"
+      },
+      "response": {
+        "status": 413,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-19"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoicGF5bG9hZF90b29fbGFyZ2UiLCJlcnJvciI6InBheWxvYWQgZXhjZWVkcyAxNjc3NzIxNiBieXRlcyIsInJlcXVlc3RJZCI6ImNvbnRyYWN0LTE5In0="
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-19",
+        "code": "payload_too_large"
+      }
+    },
+    {
+      "name": "no route can carry it",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-20"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 422,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-20"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoibm9fcm91dGUiLCJlcnJvciI6Im5vIGV4aXQgcm91dGUgY2FuIGNhcnJ5IHRoaXMgcmVxdWVzdCIsInJlcXVlc3RJZCI6ImNvbnRyYWN0LTIwIn0="
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-20",
+        "code": "no_route"
+      }
+    },
+    {
+      "name": "service failure",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-21"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 500,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "internal_error"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-21"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "unreached"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoiaW50ZXJuYWxfZXJyb3IiLCJlcnJvciI6InRoZSByZXF1ZXN0IGNvdWxkIG5vdCBiZSBjYXJyaWVkIG91dCIsInJlcXVlc3RJZCI6ImNvbnRyYWN0LTIxIn0="
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-21",
+        "code": "internal_error",
+        "apiOutcome": "internal_error"
+      }
+    },
+    {
+      "name": "target unreached, budget exhausted",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-22"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 502,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "budget_exhausted"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-22"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "unreached"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoidGFyZ2V0X3VucmVhY2hlZCIsImVycm9yIjoibm8gZXhpdCByb3V0ZSByZWFjaGVkIHRoZSB0YXJnZXQiLCJyZXF1ZXN0SWQiOiJjb250cmFjdC0yMiJ9"
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-22",
+        "code": "target_unreached",
+        "targetOutcome": "unreached",
+        "apiOutcome": "budget_exhausted"
+      }
+    },
+    {
+      "name": "target unreached, no route worth another attempt",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-23"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 502,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "no_route_reached"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-23"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "unreached"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoidGFyZ2V0X3VucmVhY2hlZCIsImVycm9yIjoibm8gZXhpdCByb3V0ZSByZWFjaGVkIHRoZSB0YXJnZXQiLCJyZXF1ZXN0SWQiOiJjb250cmFjdC0yMyJ9"
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-23",
+        "code": "target_unreached",
+        "targetOutcome": "unreached",
+        "apiOutcome": "no_route_reached"
+      }
+    },
+    {
+      "name": "target unreached, the identity it needs could not be had in time",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-24"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 502,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "identity_unavailable"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-24"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "unreached"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoidGFyZ2V0X3VucmVhY2hlZCIsImVycm9yIjoidGhlIGlkZW50aXR5IHRoaXMgdGFyZ2V0IG5lZWRzIGNvdWxkIG5vdCBiZSBoYWQgaW4gdGltZTsgaXQgaXMgYmVpbmcgb2J0YWluZWQsIHNvIGEgcmV0cnkgY2FuIHN1Y2NlZWQiLCJyZXF1ZXN0SWQiOiJjb250cmFjdC0yNCJ9"
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-24",
+        "code": "target_unreached",
+        "targetOutcome": "unreached",
+        "apiOutcome": "identity_unavailable"
+      }
+    },
+    {
+      "name": "target answer cannot be relayed",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-25"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 502,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-25"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "delivered"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoiaW52YWxpZF90YXJnZXRfYW5zd2VyIiwiZXJyb3IiOiJ0aGUgdGFyZ2V0IGFuc3dlciBjYXJyaWVkIG5vIHJlbGF5YWJsZSBzdGF0dXMgKDEwMykiLCJyZXF1ZXN0SWQiOiJjb250cmFjdC0yNSJ9"
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-25",
+        "code": "invalid_target_answer"
+      }
+    },
+    {
+      "name": "no such endpoint",
+      "request": {
+        "method": "POST",
+        "path": "/requests",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-26"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 404,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-26"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoibm90X2ZvdW5kIiwiZXJyb3IiOiJubyBzdWNoIGVuZHBvaW50IiwicmVxdWVzdElkIjoiY29udHJhY3QtMjYifQ=="
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-26",
+        "code": "not_found"
+      }
+    },
+    {
+      "name": "wrong method",
+      "request": {
+        "method": "GET",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-27"
+        }
+      },
+      "response": {
+        "status": 405,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-27"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoibWV0aG9kX25vdF9hbGxvd2VkIiwiZXJyb3IiOiJHRVQgaXMgbm90IGFsbG93ZWQgaGVyZSIsInJlcXVlc3RJZCI6ImNvbnRyYWN0LTI3In0="
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-27",
+        "code": "method_not_allowed"
+      }
+    },
+    {
+      "name": "session: first request (new)",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-28",
+          "X-DD-Session-Id": "s-0001"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-28"
+          ],
+          [
+            "X-Dd-Session-Id",
+            "s-0001"
+          ],
+          [
+            "X-Dd-Session-State",
+            "new"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "delivered"
+          ]
+        ],
+        "bodyBase64": "eyJtZW51IjoxfQ=="
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-28",
+        "targetOutcome": "delivered",
+        "apiOutcome": "obtained",
+        "bodyText": "{\"menu\":1}",
+        "sessionId": "s-0001",
+        "sessionState": "new"
+      }
+    },
+    {
+      "name": "session: continued",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-29",
+          "X-DD-Session-Id": "s-0001"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-29"
+          ],
+          [
+            "X-Dd-Session-Id",
+            "s-0001"
+          ],
+          [
+            "X-Dd-Session-State",
+            "continued"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "delivered"
+          ]
+        ],
+        "bodyBase64": "eyJtZW51IjoxfQ=="
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-29",
+        "targetOutcome": "delivered",
+        "apiOutcome": "obtained",
+        "bodyText": "{\"menu\":1}",
+        "sessionId": "s-0001",
+        "sessionState": "continued"
+      }
+    },
+    {
+      "name": "session: rotated by the service",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-30",
+          "X-DD-Session-Id": "s-0001"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-30"
+          ],
+          [
+            "X-Dd-Session-Id",
+            "s-0001"
+          ],
+          [
+            "X-Dd-Session-State",
+            "rotated"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "delivered"
+          ]
+        ],
+        "bodyBase64": "eyJtZW51IjoxfQ=="
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-30",
+        "targetOutcome": "delivered",
+        "apiOutcome": "obtained",
+        "bodyText": "{\"menu\":1}",
+        "sessionId": "s-0001",
+        "sessionState": "rotated"
+      }
+    },
+    {
+      "name": "session: id malformed",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-31",
+          "X-DD-Session-Id": "has spaces"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 400,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-31"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoiaW52YWxpZF9yZXF1ZXN0IiwiZXJyb3IiOiJYLURELVNlc3Npb24tSWQgbXVzdCBiZSAxLTEyOCBjaGFyYWN0ZXJzIG9mIFtBLVphLXowLTkuXy1dIiwicmVxdWVzdElkIjoiY29udHJhY3QtMzEifQ=="
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-31",
+        "code": "invalid_request"
+      }
+    },
+    {
+      "name": "session: unreached, state still echoed",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-32",
+          "X-DD-Session-Id": "s-0001"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 502,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "no_route_reached"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-32"
+          ],
+          [
+            "X-Dd-Session-Id",
+            "s-0001"
+          ],
+          [
+            "X-Dd-Session-State",
+            "continued"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "unreached"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoidGFyZ2V0X3VucmVhY2hlZCIsImVycm9yIjoibm8gZXhpdCByb3V0ZSByZWFjaGVkIHRoZSB0YXJnZXQiLCJyZXF1ZXN0SWQiOiJjb250cmFjdC0zMiJ9"
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-32",
+        "code": "target_unreached",
+        "targetOutcome": "unreached",
+        "apiOutcome": "no_route_reached",
+        "sessionId": "s-0001",
+        "sessionState": "continued"
+      }
+    },
+    {
+      "name": "session: no route can carry it",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-33",
+          "X-DD-Session-Id": "s-0001"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 422,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-33"
+          ],
+          [
+            "X-Dd-Session-Id",
+            "s-0001"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoibm9fcm91dGUiLCJlcnJvciI6Im5vIGV4aXQgcm91dGUgY2FuIGNhcnJ5IHRoaXMgcmVxdWVzdCIsInJlcXVlc3RJZCI6ImNvbnRyYWN0LTMzIn0="
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-33",
+        "code": "no_route",
+        "sessionId": "s-0001"
+      }
+    },
+    {
+      "name": "cost limit passed",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-34"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 402,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Retry-After",
+            "32400"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-34"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoiY29zdF9saW1pdF9leGNlZWRlZCIsImVycm9yIjoiYSBjb3N0IGxpbWl0IG9mIHRoaXMgcmVxdWVzdGVyIGlzIHBhc3NlZDogbmV3IHJlcXVlc3RzIGFyZSByZWZ1c2VkIHVudGlsIDIwMjYtMTAtMTRUMDA6MDA6MDBaIiwicmVxdWVzdElkIjoiY29udHJhY3QtMzQifQ=="
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-34",
+        "code": "cost_limit_exceeded"
+      }
+    },
+    {
+      "name": "target unreached, no route had room until the budget ended",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-35"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 502,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Retry-After",
+            "3"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "budget_exhausted"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-35"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "unreached"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoidGFyZ2V0X3VucmVhY2hlZCIsImVycm9yIjoidGhlIHRpbWUgYnVkZ2V0IHJhbiBvdXQgYmVmb3JlIGFuIGF0dGVtcHQgY291bGQgbGVhdmUiLCJyZXF1ZXN0SWQiOiJjb250cmFjdC0zNSJ9"
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-35",
+        "code": "target_unreached",
+        "targetOutcome": "unreached",
+        "apiOutcome": "budget_exhausted"
+      }
+    },
+    {
+      "name": "admission: suspended",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-36"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 403,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-36"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoicmVxdWVzdGVyX3N1c3BlbmRlZCIsImVycm9yIjoidGhpcyByZXF1ZXN0ZXIgaXMgc3VzcGVuZGVkIiwicmVxdWVzdElkIjoiY29udHJhY3QtMzYifQ=="
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-36",
+        "code": "requester_suspended"
+      }
+    },
+    {
+      "name": "admission: credits exhausted",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-37"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 402,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-37"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoiY3JlZGl0c19leGhhdXN0ZWQiLCJlcnJvciI6InRoaXMgcmVxdWVzdGVyIGhhcyBubyBjcmVkaXRzIGxlZnQiLCJyZXF1ZXN0SWQiOiJjb250cmFjdC0zNyJ9"
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-37",
+        "code": "credits_exhausted"
+      }
+    },
+    {
+      "name": "admission: key limit with Retry-After",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-38"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 402,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Retry-After",
+            "90"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-38"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoia2V5X2xpbWl0X3JlYWNoZWQiLCJlcnJvciI6InRoaXMgcmVxdWVzdGVyJ3MgbGltaXQgaXMgcmVhY2hlZCIsInJlcXVlc3RJZCI6ImNvbnRyYWN0LTM4In0="
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-38",
+        "code": "key_limit_reached"
+      }
+    },
+    {
+      "name": "admission: budget breaker",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-39"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 402,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-39"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoiY3JlZGl0c19leGhhdXN0ZWQiLCJlcnJvciI6InRoaXMgcmVxdWVzdGVyIGhhcyBubyBjcmVkaXRzIGxlZnQiLCJyZXF1ZXN0SWQiOiJjb250cmFjdC0zOSJ9"
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-39",
+        "code": "credits_exhausted"
+      }
+    },
+    {
+      "name": "target rejects the request (request error), obtained",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-40"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 414,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-40"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "request_error"
+          ]
+        ],
+        "bodyBase64": "eyJlcnJvciI6InVyaSB0b28gbG9uZyJ9"
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-40",
+        "targetOutcome": "request_error",
+        "apiOutcome": "obtained",
+        "bodyText": "{\"error\":\"uri too long\"}"
+      }
+    },
+    {
+      "name": "later: target refuses (429), relayed with its own Retry-After and the router's time",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-41"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 429,
+        "headers": [
+          [
+            "Retry-After",
+            "120"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-41"
+          ],
+          [
+            "X-Dd-Retry-After-Ms",
+            "31250"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "refused"
+          ]
+        ],
+        "bodyBase64": "c2xvdyBkb3du"
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-41",
+        "targetOutcome": "refused",
+        "apiOutcome": "obtained",
+        "bodyText": "slow down",
+        "retryAfterMs": 31250
+      }
+    },
+    {
+      "name": "later: target refuses, budget exhausted, with the router's time",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-42"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 403,
+        "headers": [
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "budget_exhausted"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-42"
+          ],
+          [
+            "X-Dd-Retry-After-Ms",
+            "33000"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "refused"
+          ]
+        ],
+        "bodyBase64": "YmxvY2tlZA=="
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-42",
+        "targetOutcome": "refused",
+        "apiOutcome": "budget_exhausted",
+        "bodyText": "blocked",
+        "retryAfterMs": 33000
+      }
+    },
+    {
+      "name": "later: target unreached, budget exhausted, judged: X-DD-Retry-After-Ms alone, counted",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-43"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 502,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "budget_exhausted"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-43"
+          ],
+          [
+            "X-Dd-Retry-After-Ms",
+            "12500"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "unreached"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoidGFyZ2V0X3VucmVhY2hlZCIsImVycm9yIjoibm8gZXhpdCByb3V0ZSByZWFjaGVkIHRoZSB0YXJnZXQiLCJyZXF1ZXN0SWQiOiJjb250cmFjdC00MyJ9"
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-43",
+        "code": "target_unreached",
+        "targetOutcome": "unreached",
+        "apiOutcome": "budget_exhausted",
+        "retryAfterMs": 12500
+      }
+    },
+    {
+      "name": "later: no room until the budget ended (every ceiling bucket empty): X-DD-Retry-After-Ms and Retry-After, not counted",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-44"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 502,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Retry-After",
+            "3"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "budget_exhausted"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-44"
+          ],
+          [
+            "X-Dd-Retry-After-Ms",
+            "2300"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "unreached"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoidGFyZ2V0X3VucmVhY2hlZCIsImVycm9yIjoidGhlIHRpbWUgYnVkZ2V0IHJhbiBvdXQgYmVmb3JlIGFuIGF0dGVtcHQgY291bGQgbGVhdmUiLCJyZXF1ZXN0SWQiOiJjb250cmFjdC00NCJ9"
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-44",
+        "code": "target_unreached",
+        "targetOutcome": "unreached",
+        "apiOutcome": "budget_exhausted",
+        "retryAfterMs": 2300
+      }
+    },
+    {
+      "name": "later: target unreached, no route worth another attempt, with the router's time",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-45"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 502,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "no_route_reached"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-45"
+          ],
+          [
+            "X-Dd-Retry-After-Ms",
+            "31200"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "unreached"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoidGFyZ2V0X3VucmVhY2hlZCIsImVycm9yIjoibm8gZXhpdCByb3V0ZSByZWFjaGVkIHRoZSB0YXJnZXQiLCJyZXF1ZXN0SWQiOiJjb250cmFjdC00NSJ9"
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-45",
+        "code": "target_unreached",
+        "targetOutcome": "unreached",
+        "apiOutcome": "no_route_reached",
+        "retryAfterMs": 31200
+      }
+    },
+    {
+      "name": "now: target unreached, budget exhausted beside an untried route with room",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-46"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 502,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "budget_exhausted"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-46"
+          ],
+          [
+            "X-Dd-Retry-After-Ms",
+            "0"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "unreached"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoidGFyZ2V0X3VucmVhY2hlZCIsImVycm9yIjoibm8gZXhpdCByb3V0ZSByZWFjaGVkIHRoZSB0YXJnZXQiLCJyZXF1ZXN0SWQiOiJjb250cmFjdC00NiJ9"
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-46",
+        "code": "target_unreached",
+        "targetOutcome": "unreached",
+        "apiOutcome": "budget_exhausted",
+        "retryAfterMs": 0
+      }
+    },
+    {
+      "name": "later: identity unavailable, with the router's time",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-47"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 502,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Retry-After",
+            "7"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "identity_unavailable"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-47"
+          ],
+          [
+            "X-Dd-Retry-After-Ms",
+            "6900"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "unreached"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoidGFyZ2V0X3VucmVhY2hlZCIsImVycm9yIjoidGhlIGlkZW50aXR5IHRoaXMgdGFyZ2V0IG5lZWRzIGNvdWxkIG5vdCBiZSBoYWQgaW4gdGltZTsgaXQgaXMgYmVpbmcgb2J0YWluZWQsIHNvIGEgcmV0cnkgY2FuIHN1Y2NlZWQiLCJyZXF1ZXN0SWQiOiJjb250cmFjdC00NyJ9"
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-47",
+        "code": "target_unreached",
+        "targetOutcome": "unreached",
+        "apiOutcome": "identity_unavailable",
+        "retryAfterMs": 6900
+      }
+    },
+    {
+      "name": "later: target reset the stream, with the router's time",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-48"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 502,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-48"
+          ],
+          [
+            "X-Dd-Retry-After-Ms",
+            "30000"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "refused"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoiaW52YWxpZF90YXJnZXRfYW5zd2VyIiwiZXJyb3IiOiJ0aGUgdGFyZ2V0IHJlZnVzZWQgdGhlIHJlcXVlc3QgYnkgcmVzZXR0aW5nIGl0cyBIVFRQLzIgc3RyZWFtLCB3aXRoIG5vIGFuc3dlciIsInJlcXVlc3RJZCI6ImNvbnRyYWN0LTQ4In0="
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-48",
+        "code": "invalid_target_answer",
+        "apiOutcome": "obtained",
+        "retryAfterMs": 30000
+      }
+    },
+    {
+      "name": "later: own judge refuses a delivery, with the router's time",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-49"
+        },
+        "body": "{\"expect\":{\"expectStatus\":[200]},\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Fetch-Outcome",
+            "refused"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-49"
+          ],
+          [
+            "X-Dd-Retry-After-Ms",
+            "34000"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "delivered"
+          ]
+        ],
+        "bodyBase64": "eyJpdGVtcyI6W119"
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-49",
+        "targetOutcome": "delivered",
+        "apiOutcome": "obtained",
+        "fetchOutcome": "refused",
+        "bodyText": "{\"items\":[]}",
+        "retryAfterMs": 34000
+      }
+    },
+    {
+      "name": "later: cost limit passed, with X-DD-Retry-After-Ms",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-50"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 402,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Retry-After",
+            "32400"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-50"
+          ],
+          [
+            "X-Dd-Retry-After-Ms",
+            "32400000"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoiY29zdF9saW1pdF9leGNlZWRlZCIsImVycm9yIjoiYSBjb3N0IGxpbWl0IG9mIHRoaXMgcmVxdWVzdGVyIGlzIHBhc3NlZDogbmV3IHJlcXVlc3RzIGFyZSByZWZ1c2VkIHVudGlsIDIwMjYtMTAtMTRUMDA6MDA6MDBaIiwicmVxdWVzdElkIjoiY29udHJhY3QtNTAifQ=="
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-50",
+        "code": "cost_limit_exceeded",
+        "retryAfterMs": 32400000
+      }
+    },
+    {
+      "name": "later: admission key limit, with X-DD-Retry-After-Ms",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-51"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 402,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "Retry-After",
+            "90"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-51"
+          ],
+          [
+            "X-Dd-Retry-After-Ms",
+            "90000"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoia2V5X2xpbWl0X3JlYWNoZWQiLCJlcnJvciI6InRoaXMgcmVxdWVzdGVyJ3MgbGltaXQgaXMgcmVhY2hlZCIsInJlcXVlc3RJZCI6ImNvbnRyYWN0LTUxIn0="
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-51",
+        "code": "key_limit_reached",
+        "retryAfterMs": 90000
+      }
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+# Changelog
+
+## 0.1.0
+
+First release.
+
+- `DoubleCrawl` client with `fetch(url, options)`: method, headers (an object, `Headers`, a `Map` or pairs, with
+  multiple values), body, country, sessions, manual redirects, request ids, per-call timeout and `AbortSignal`.
+- `Page` with the target's status, headers and exact body bytes, `text()`, `json()`, the outcome, session and
+  redirect details, and `raiseForOutcome()`.
+- Typed errors under `DoubleCrawlError`, mapped from the service's status and code.
+- Safe retries: refused connections, broken connections and internal errors on `GET`/`HEAD`, and immediate
+  retries the service asks for, always within the call's timeout.
+- Billing API: `balance()`, `usage()`, `invoices()`, `keys()` and `agents()`, with credits as numbers,
+  timestamps as `Date`s and retries on `429`/`503`.
+- Separate `timeoutMs` (fetch, default 165 s) and `billingTimeoutMs` (billing, default 30 s).
+- ES modules and CommonJS builds with TypeScript types; Node.js 18.14 or newer; no runtime dependencies.

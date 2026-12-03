@@ -1,0 +1,106 @@
+# frozen_string_literal: true
+
+require "json"
+require "net/http"
+require "timeout"
+require "zlib"
+
+module DoubleCrawl
+  # @api private
+  # Encoding of the service's request body and decoding of the target's answer.
+  module Wire
+    module_function
+
+    # Decoded bodies larger than this are kept as sent, so a small hostile body cannot exhaust memory.
+    MAX_DECODED_BYTES = 16 << 20
+
+    # Sends +request+ to +uri+ and reads the whole answer within +remaining+ seconds.
+    # @return [Net::HTTPResponse]
+    # @raise [APITimeoutError] when the time runs out first
+    # @raise [APIConnectionError] when the exchange fails
+    def transmit(uri, request, remaining)
+      raise APITimeoutError, "DoubleCrawl did not answer within the timeout" unless remaining.positive?
+
+      http = Net::HTTP.new(uri.hostname, uri.port)
+      http.use_ssl = uri.is_a?(URI::HTTPS)
+      http.max_retries = 0 # the caller decides about retries
+      http.open_timeout = http.read_timeout = http.write_timeout = remaining
+      # Socket timeouts restart on every read, so a slowly dripping answer would outlive them;
+      # Timeout.timeout bounds the whole exchange.
+      Timeout.timeout(remaining) { http.start { http.request(request) } }
+    rescue Timeout::Error
+      raise APITimeoutError, "DoubleCrawl did not answer within the timeout"
+    rescue SystemCallError, IOError, SocketError, OpenSSL::SSL::SSLError, Net::ProtocolError,
+      Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError => e
+      raise APIConnectionError, "could not reach DoubleCrawl: #{e.message}"
+    ensure
+      # The timeout can interrupt Net::HTTP's own cleanup and leave the socket open.
+      http.finish if http&.started?
+    end
+
+    # @return [String] the JSON body of +POST /request+, keys in wire order, absent ones omitted
+    def payload(url, method, headers, body, country, redirect)
+      JSON.generate({
+        url: url,
+        method: method.to_s.upcase,
+        headers: headers.to_h { |name, value| [name.to_s, Array(value).map(&:to_s)] },
+        body: body && [(body.encoding == Encoding::BINARY) ? body : body.encode(Encoding::UTF_8)].pack("m0"),
+        country: country&.downcase,
+        redirect: (redirect if redirect == "manual")
+      }.compact)
+    end
+
+    # Decodes a gzip or deflate body and drops content-encoding and content-length from +fields+.
+    # Any other encoding, or a body that fails to decode or would decode to more than 16 MiB, is returned as sent.
+    # @param fields [Hash{String => Array<String>}] lower-cased header name to values
+    # @return [String] the body
+    def decode(fields, body)
+      decoded =
+        case fields["content-encoding"]&.join(",")&.strip&.downcase
+        when "gzip" then gunzip(body)
+        when "deflate" then inflate(body)
+        end
+      return body unless decoded
+
+      fields.delete("content-encoding")
+      fields.delete("content-length")
+      decoded
+    end
+
+    # @return [String] the bytes as UTF-8, invalid bytes replaced by U+FFFD
+    def utf8(bytes)
+      bytes.dup.force_encoding(Encoding::UTF_8).scrub
+    end
+
+    # @return [Integer, nil] the header value as an integer, nil when absent or not plain digits (negative,
+    #   fractional, signed or with underscores)
+    def integer(value)
+      value.to_i if value&.match?(/\A\d+\z/)
+    end
+
+    def gunzip(body)
+      inflate_capped(body, Zlib::MAX_WBITS + 16)
+    end
+
+    # Servers send "deflate" both zlib-wrapped, as the spec says, and raw.
+    def inflate(body)
+      inflate_capped(body, Zlib::MAX_WBITS) || inflate_capped(body, -Zlib::MAX_WBITS)
+    end
+
+    # @return [String, nil] the decoded body, nil when it fails to decode, has bytes after its end or would exceed
+    #   MAX_DECODED_BYTES
+    def inflate_capped(body, window_bits)
+      zstream = Zlib::Inflate.new(window_bits)
+      decoded = String.new(encoding: Encoding::BINARY)
+      zstream.inflate(body) do |chunk|
+        decoded << chunk
+        return nil if decoded.bytesize > MAX_DECODED_BYTES
+      end
+      decoded if zstream.finished? && zstream.total_in == body.bytesize
+    rescue Zlib::Error
+      nil
+    ensure
+      zstream&.close
+    end
+  end
+end

@@ -1,0 +1,195 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+# Every job runs the floor and the newest runtime. The repository always has contract/, so a skipped
+# test means the contract replay did not run: each job fails on any skip.
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["18.14", "26"]
+    defaults:
+      run:
+        working-directory: node
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: node/package-lock.json
+      - run: npm ci
+      # The development tools want Node.js 20 or newer; the floor only runs the tests.
+      - if: matrix.node != '18.14'
+        run: npm run lint && npm run check:package
+      - run: npm test 2>&1 | tee test.log
+      - name: No skipped tests
+        run: "! grep -E '[0-9]+ skipped' test.log"
+      - name: Example
+        run: node --check ../examples/node/check.mjs
+
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.14"]
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked
+      - if: matrix.python != '3.9'
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy src tests
+          uv run ruff check --config pyproject.toml ../examples/python
+          uv run ruff format --check --config pyproject.toml ../examples/python
+      - run: uv run pytest -q -rs 2>&1 | tee test.log
+      - name: No skipped tests
+        run: "! grep -E '[0-9]+ skipped' test.log"
+
+  go:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ["1.23", "1.27"]
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false
+      - name: Lint
+        run: |
+          for dir in go examples/go; do
+            test -z "$(gofmt -l "$dir")" || { gofmt -l "$dir"; exit 1; }
+            (cd "$dir" && go vet ./...)
+          done
+      - if: matrix.go != '1.23'
+        working-directory: go
+        run: go run honnef.co/go/tools/cmd/staticcheck@latest ./...
+      - working-directory: go
+        run: go test -race -v ./... 2>&1 | tee test.log
+      - name: No skipped tests
+        run: "! grep -- '--- SKIP' go/test.log"
+
+  php:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.1", "8.6"]
+    defaults:
+      run:
+        working-directory: php
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - run: composer update --no-interaction --no-progress
+      # PHP CS Fixer supports the newest PHP only after a delay; the floor runs the linters.
+      - if: matrix.php == '8.1'
+        run: |
+          composer lint
+          vendor/bin/php-cs-fixer fix --dry-run --diff ../examples/php
+      - run: vendor/bin/phpunit --fail-on-skipped
+
+  ruby:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: ["3.0", "4.0"]
+    defaults:
+      run:
+        working-directory: ruby
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+          working-directory: ruby
+      - run: bundle exec rake 2>&1 | tee test.log  # tests, standard on the gem and on examples/ruby
+      - name: No skipped tests
+        run: grep -q ', 0 skips' test.log
+
+  # Gradle 8 runs on JDK 11 to 24, so the suite runs on 11 and 21; JDK 25 is covered by the example image.
+  java:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ["11", "21"]
+    defaults:
+      run:
+        working-directory: java
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - run: ./gradlew test
+      - name: No skipped tests
+        run: "ls build/test-results/test/*.xml >/dev/null && ! grep -l 'skipped=\"[1-9]' build/test-results/test/*.xml"
+      - if: matrix.java == '21'
+        run: |
+          ./gradlew spotlessCheck build javadoc
+          ./gradlew -p ../examples/java spotlessCheck
+
+  # The suite against the oldest supported Jackson and OkHttp, as declared in java/build.gradle.kts.
+  java-dependency-floor:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: java
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "11"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - run: ./gradlew test -PdependencyFloor
+      - name: No skipped tests
+        run: "ls build/test-results/test/*.xml >/dev/null && ! grep -l 'skipped=\"[1-9]' build/test-results/test/*.xml"

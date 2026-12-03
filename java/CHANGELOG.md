@@ -1,0 +1,17 @@
+# Changelog
+
+## 0.1.0
+
+- `DoubleCrawl` client, built with `DoubleCrawl.builder()` or `DoubleCrawl.fromEnv()`; thread-safe and
+  `AutoCloseable`, optionally on your own `OkHttpClient`.
+- `fetch(url)` and `fetch(FetchRequest)`: method, headers (multi-value), body, country, sessions, manual
+  redirects, request ids and per-call timeout.
+- `Page` with the target's status, headers and exact body bytes, `text()`, `json(Class)`, the outcome, session and
+  redirect details, and `raiseForOutcome()`.
+- Unchecked exceptions under `DoubleCrawlException`, mapped from the service's status and code.
+- Safe retries: refused connections, broken connections and internal errors on `GET`/`HEAD`, and immediate
+  retries the service asks for, always within the call's timeout.
+- Billing API: `balance()`, `usage()`, `invoices()`, `keys()` and `agents()`, as immutable types with `long`
+  credits, `Instant` timestamps and `LocalDate` days, and retries on `429`/`503`.
+- Separate `timeout` (fetch, default 165 s) and `billingTimeout` (billing, default 30 s).
+- Java 11 or newer, module name `com.doublecrawl`; depends on OkHttp 4.12 and Jackson 2.13 or newer.

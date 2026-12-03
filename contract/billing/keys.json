@@ -1,0 +1,29 @@
+{
+  "status": 200,
+  "headers": [
+    [
+      "content-type",
+      "application/json; charset=utf-8"
+    ]
+  ],
+  "body": {
+    "items": [
+      {
+        "id": "261b9833168d2c13",
+        "name": "test",
+        "owner": "dev@example.com",
+        "status": "active",
+        "createdAt": "2026-11-10T16:02:31.118Z",
+        "lastUsedAt": "2026-12-01T09:14:05.402Z"
+      },
+      {
+        "id": "0d9e4f7a1b2c3d45",
+        "name": "old ci",
+        "owner": "ops@example.com",
+        "status": "revoked",
+        "createdAt": "2026-11-09T23:30:12.000Z",
+        "lastUsedAt": null
+      }
+    ]
+  }
+}

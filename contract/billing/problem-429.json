@@ -1,0 +1,20 @@
+{
+  "status": 429,
+  "headers": [
+    [
+      "content-type",
+      "application/problem+json"
+    ],
+    [
+      "retry-after",
+      "1"
+    ]
+  ],
+  "body": {
+    "type": "about:blank",
+    "status": 429,
+    "code": "rate_limited",
+    "title": "Too many requests",
+    "detail": "At most 60 requests a minute per key."
+  }
+}

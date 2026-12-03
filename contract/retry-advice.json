@@ -1,0 +1,1465 @@
+{
+  "version": 1,
+  "description": "When an answer may be asked again: now, later or never.",
+  "rows": [
+    {
+      "name": "connection refused",
+      "input": {
+        "transport": {
+          "kind": "connect"
+        }
+      },
+      "advice": {
+        "when": "now",
+        "why": "not_reached"
+      }
+    },
+    {
+      "name": "connection reset",
+      "input": {
+        "transport": {
+          "kind": "reset"
+        }
+      },
+      "advice": {
+        "when": "now",
+        "why": "not_reached"
+      }
+    },
+    {
+      "name": "a proxy's 500 without X-DD-Answered-By",
+      "input": {
+        "transport": {
+          "kind": "not-api",
+          "status": 500
+        }
+      },
+      "advice": {
+        "when": "now",
+        "why": "not_reached"
+      }
+    },
+    {
+      "name": "a 499 without X-DD-Answered-By",
+      "input": {
+        "transport": {
+          "kind": "not-api",
+          "status": 499
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "own_4xx"
+      }
+    },
+    {
+      "name": "a 400 without X-DD-Answered-By",
+      "input": {
+        "transport": {
+          "kind": "not-api",
+          "status": 400
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "own_4xx"
+      }
+    },
+    {
+      "name": "the client's own timeout after connecting",
+      "input": {
+        "transport": {
+          "kind": "timeout"
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "timeout"
+      }
+    },
+    {
+      "name": "the caller aborted",
+      "input": {
+        "transport": {
+          "kind": "aborted"
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "aborted"
+      }
+    },
+    {
+      "name": "no router node usable",
+      "input": {
+        "transport": {
+          "kind": "unavailable"
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "unavailable"
+      }
+    },
+    {
+      "name": "500 internal_error",
+      "input": {
+        "service": {
+          "status": 500,
+          "code": "internal_error"
+        }
+      },
+      "advice": {
+        "when": "now",
+        "why": "internal_error"
+      }
+    },
+    {
+      "name": "500 internal_error under a rotated session: the rotation first",
+      "input": {
+        "service": {
+          "status": 500,
+          "code": "internal_error",
+          "sessionState": "rotated"
+        }
+      },
+      "advice": {
+        "when": "now",
+        "why": "session_rotated"
+      }
+    },
+    {
+      "name": "502 target_unreached under a rotated session: a fresh draw",
+      "input": {
+        "service": {
+          "status": 502,
+          "code": "target_unreached",
+          "sessionState": "rotated"
+        }
+      },
+      "advice": {
+        "when": "now",
+        "why": "session_rotated"
+      }
+    },
+    {
+      "name": "502 target_unreached, new on a session already used",
+      "input": {
+        "service": {
+          "status": 502,
+          "code": "target_unreached",
+          "sessionState": "new",
+          "sessionRotated": true
+        }
+      },
+      "advice": {
+        "when": "now",
+        "why": "session_rotated"
+      }
+    },
+    {
+      "name": "502 target_unreached, new on first use",
+      "input": {
+        "service": {
+          "status": 502,
+          "code": "target_unreached",
+          "sessionState": "new",
+          "sessionRotated": false
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged"
+      }
+    },
+    {
+      "name": "502 target_unreached",
+      "input": {
+        "service": {
+          "status": 502,
+          "code": "target_unreached"
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged"
+      }
+    },
+    {
+      "name": "502 invalid_target_answer",
+      "input": {
+        "service": {
+          "status": 502,
+          "code": "invalid_target_answer"
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged"
+      }
+    },
+    {
+      "name": "400 invalid_request",
+      "input": {
+        "service": {
+          "status": 400,
+          "code": "invalid_request"
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "own_4xx"
+      }
+    },
+    {
+      "name": "401 unauthorized",
+      "input": {
+        "service": {
+          "status": 401,
+          "code": "unauthorized"
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "own_4xx"
+      }
+    },
+    {
+      "name": "422 no_route",
+      "input": {
+        "service": {
+          "status": 422,
+          "code": "no_route"
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "own_4xx"
+      }
+    },
+    {
+      "name": "an unknown code, 4xx",
+      "input": {
+        "service": {
+          "status": 418,
+          "code": "teapot"
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "own_4xx"
+      }
+    },
+    {
+      "name": "an unknown code, 500",
+      "input": {
+        "service": {
+          "status": 500,
+          "code": "unknown"
+        }
+      },
+      "advice": {
+        "when": "now",
+        "why": "internal_error"
+      }
+    },
+    {
+      "name": "an unknown code, 503",
+      "input": {
+        "service": {
+          "status": 503,
+          "code": "unknown"
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged"
+      }
+    },
+    {
+      "name": "502 budget_exhausted, judged, with the router's time",
+      "input": {
+        "service": {
+          "status": 502,
+          "code": "target_unreached",
+          "apiOutcome": "budget_exhausted",
+          "headers": [
+            [
+              "X-DD-Retry-After-Ms",
+              "31250"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged",
+        "afterMs": 31250
+      }
+    },
+    {
+      "name": "502 budget_exhausted beside an untried route with room: X-DD-Retry-After-Ms 0 marks it now",
+      "input": {
+        "service": {
+          "status": 502,
+          "code": "target_unreached",
+          "apiOutcome": "budget_exhausted",
+          "headers": [
+            [
+              "X-DD-Retry-After-Ms",
+              "0"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "now",
+        "why": "untried_room"
+      }
+    },
+    {
+      "name": "502 budget_exhausted with Retry-After 0 and no X-DD-Retry-After-Ms: not the untried-room mark, the router's own wait",
+      "input": {
+        "service": {
+          "status": 502,
+          "code": "target_unreached",
+          "apiOutcome": "budget_exhausted",
+          "headers": [
+            [
+              "Retry-After",
+              "0"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged",
+        "afterMs": 0,
+        "counted": false
+      }
+    },
+    {
+      "name": "502 no_route_reached, judged, with the router's time in both headers",
+      "input": {
+        "service": {
+          "status": 502,
+          "code": "target_unreached",
+          "apiOutcome": "no_route_reached",
+          "headers": [
+            [
+              "Retry-After",
+              "31"
+            ],
+            [
+              "X-DD-Retry-After-Ms",
+              "30500"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged",
+        "afterMs": 30500
+      }
+    },
+    {
+      "name": "502 no_route_reached from an older service, judged, no time",
+      "input": {
+        "service": {
+          "status": 502,
+          "code": "target_unreached",
+          "apiOutcome": "no_route_reached"
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged"
+      }
+    },
+    {
+      "name": "502 budget_exhausted with Retry-After from an older service, no room until the budget ended, not counted",
+      "input": {
+        "service": {
+          "status": 502,
+          "code": "target_unreached",
+          "apiOutcome": "budget_exhausted",
+          "headers": [
+            [
+              "Retry-After",
+              "3"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged",
+        "afterMs": 3000,
+        "counted": false
+      }
+    },
+    {
+      "name": "502 budget_exhausted, every per-country ceiling bucket empty: the queue's time, not counted",
+      "input": {
+        "service": {
+          "status": 502,
+          "code": "target_unreached",
+          "apiOutcome": "budget_exhausted",
+          "headers": [
+            [
+              "Retry-After",
+              "2"
+            ],
+            [
+              "X-DD-Retry-After-Ms",
+              "1350"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged",
+        "afterMs": 1350,
+        "counted": false
+      }
+    },
+    {
+      "name": "502 budget_exhausted, a malformed X-DD-Retry-After-Ms: Retry-After instead",
+      "input": {
+        "service": {
+          "status": 502,
+          "code": "target_unreached",
+          "apiOutcome": "budget_exhausted",
+          "headers": [
+            [
+              "Retry-After",
+              "4"
+            ],
+            [
+              "X-DD-Retry-After-Ms",
+              "soon"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged",
+        "afterMs": 4000,
+        "counted": false
+      }
+    },
+    {
+      "name": "502 identity_unavailable from an older service, no time: not counted",
+      "input": {
+        "service": {
+          "status": 502,
+          "code": "target_unreached",
+          "apiOutcome": "identity_unavailable"
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged",
+        "counted": false
+      }
+    },
+    {
+      "name": "502 identity_unavailable with Retry-After from an older service: not counted",
+      "input": {
+        "service": {
+          "status": 502,
+          "code": "target_unreached",
+          "apiOutcome": "identity_unavailable",
+          "headers": [
+            [
+              "Retry-After",
+              "5"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged",
+        "afterMs": 5000,
+        "counted": false
+      }
+    },
+    {
+      "name": "502 identity_unavailable with the router's time: not counted",
+      "input": {
+        "service": {
+          "status": 502,
+          "code": "target_unreached",
+          "apiOutcome": "identity_unavailable",
+          "headers": [
+            [
+              "Retry-After",
+              "5"
+            ],
+            [
+              "X-DD-Retry-After-Ms",
+              "4200"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged",
+        "afterMs": 4200,
+        "counted": false
+      }
+    },
+    {
+      "name": "502 invalid_target_answer with the router's time",
+      "input": {
+        "service": {
+          "status": 502,
+          "code": "invalid_target_answer",
+          "apiOutcome": "obtained",
+          "headers": [
+            [
+              "Retry-After",
+              "30"
+            ],
+            [
+              "X-DD-Retry-After-Ms",
+              "30000"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged",
+        "afterMs": 30000
+      }
+    },
+    {
+      "name": "an unknown code, 503, with the router's default time",
+      "input": {
+        "service": {
+          "status": 503,
+          "code": "unknown",
+          "headers": [
+            [
+              "Retry-After",
+              "30"
+            ],
+            [
+              "X-DD-Retry-After-Ms",
+              "30000"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged",
+        "afterMs": 30000
+      }
+    },
+    {
+      "name": "500 internal_error with a time: now carries none",
+      "input": {
+        "service": {
+          "status": 500,
+          "code": "internal_error",
+          "apiOutcome": "internal_error",
+          "headers": [
+            [
+              "Retry-After",
+              "30"
+            ],
+            [
+              "X-DD-Retry-After-Ms",
+              "30000"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "now",
+        "why": "internal_error"
+      }
+    },
+    {
+      "name": "502 under a rotated session with a time: now carries none",
+      "input": {
+        "service": {
+          "status": 502,
+          "code": "target_unreached",
+          "apiOutcome": "budget_exhausted",
+          "sessionState": "rotated",
+          "headers": [
+            [
+              "Retry-After",
+              "3"
+            ],
+            [
+              "X-DD-Retry-After-Ms",
+              "2500"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "now",
+        "why": "session_rotated"
+      }
+    },
+    {
+      "name": "402 cost_limit_exceeded with Retry-After: later, not before it, not counted",
+      "input": {
+        "service": {
+          "status": 402,
+          "code": "cost_limit_exceeded",
+          "headers": [
+            [
+              "Retry-After",
+              "32400"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "limit",
+        "afterMs": 32400000,
+        "counted": false
+      }
+    },
+    {
+      "name": "402 cost_limit_exceeded with the router's time",
+      "input": {
+        "service": {
+          "status": 402,
+          "code": "cost_limit_exceeded",
+          "headers": [
+            [
+              "Retry-After",
+              "32400"
+            ],
+            [
+              "X-DD-Retry-After-Ms",
+              "32399500"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "limit",
+        "afterMs": 32399500,
+        "counted": false
+      }
+    },
+    {
+      "name": "402 cost_limit_exceeded without Retry-After: a lifetime limit, never",
+      "input": {
+        "service": {
+          "status": 402,
+          "code": "cost_limit_exceeded"
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "own_4xx"
+      }
+    },
+    {
+      "name": "402 key_limit_reached with Retry-After: later, not before it, not counted",
+      "input": {
+        "service": {
+          "status": 402,
+          "code": "key_limit_reached",
+          "headers": [
+            [
+              "Retry-After",
+              "90"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "limit",
+        "afterMs": 90000,
+        "counted": false
+      }
+    },
+    {
+      "name": "402 key_limit_reached without Retry-After: a limit with no until, never",
+      "input": {
+        "service": {
+          "status": 402,
+          "code": "key_limit_reached"
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "own_4xx"
+      }
+    },
+    {
+      "name": "402 credits_exhausted, even with Retry-After: never",
+      "input": {
+        "service": {
+          "status": 402,
+          "code": "credits_exhausted",
+          "headers": [
+            [
+              "Retry-After",
+              "60"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "own_4xx"
+      }
+    },
+    {
+      "name": "400 invalid_request with Retry-After: never carries no time",
+      "input": {
+        "service": {
+          "status": 400,
+          "code": "invalid_request",
+          "headers": [
+            [
+              "Retry-After",
+              "60"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "own_4xx"
+      }
+    },
+    {
+      "name": "a refusal on the pin, session continued",
+      "input": {
+        "target": {
+          "status": 403,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "refused"
+            ],
+            [
+              "X-DD-Session-State",
+              "continued"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "now",
+        "why": "refused_on_pin",
+        "newSession": true
+      }
+    },
+    {
+      "name": "a relayed 429 on the pin, session continued",
+      "input": {
+        "target": {
+          "status": 429,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "refused"
+            ],
+            [
+              "X-DD-Session-State",
+              "continued"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "now",
+        "why": "refused_on_pin",
+        "newSession": true
+      }
+    },
+    {
+      "name": "a refusal under a rotated session",
+      "input": {
+        "target": {
+          "status": 403,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "refused"
+            ],
+            [
+              "X-DD-Session-State",
+              "rotated"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "now",
+        "why": "session_rotated"
+      }
+    },
+    {
+      "name": "a refusal, new on a session already used",
+      "input": {
+        "target": {
+          "status": 403,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "refused"
+            ],
+            [
+              "X-DD-Session-State",
+              "new"
+            ],
+            [
+              "X-DD-Session-Rotated",
+              "true"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "now",
+        "why": "session_rotated"
+      }
+    },
+    {
+      "name": "a refusal on a new session",
+      "input": {
+        "target": {
+          "status": 403,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "refused"
+            ],
+            [
+              "X-DD-Session-State",
+              "new"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged"
+      }
+    },
+    {
+      "name": "a refusal without a session",
+      "input": {
+        "target": {
+          "status": 403,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "refused"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged"
+      }
+    },
+    {
+      "name": "a relayed 429 without a session",
+      "input": {
+        "target": {
+          "status": 429,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "refused"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged"
+      }
+    },
+    {
+      "name": "the requester's own judge refused a delivered answer",
+      "input": {
+        "target": {
+          "status": 200,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "delivered"
+            ],
+            [
+              "X-DD-Fetch-Outcome",
+              "refused"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged"
+      }
+    },
+    {
+      "name": "a request error",
+      "input": {
+        "target": {
+          "status": 414,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "request_error"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "request_error"
+      }
+    },
+    {
+      "name": "a request error the requester's own judge refused: the target outcome first",
+      "input": {
+        "target": {
+          "status": 400,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "request_error"
+            ],
+            [
+              "X-DD-Fetch-Outcome",
+              "refused"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "request_error"
+      }
+    },
+    {
+      "name": "a request error the requester's own judge called delivered",
+      "input": {
+        "target": {
+          "status": 422,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "request_error"
+            ],
+            [
+              "X-DD-Fetch-Outcome",
+              "delivered"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "request_error"
+      }
+    },
+    {
+      "name": "a request error under a rotated session: final first",
+      "input": {
+        "target": {
+          "status": 413,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "request_error"
+            ],
+            [
+              "X-DD-Session-State",
+              "rotated"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "request_error"
+      }
+    },
+    {
+      "name": "a request error, new on a session already used: final first",
+      "input": {
+        "target": {
+          "status": 451,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "request_error"
+            ],
+            [
+              "X-DD-Session-State",
+              "new"
+            ],
+            [
+              "X-DD-Session-Rotated",
+              "true"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "request_error"
+      }
+    },
+    {
+      "name": "a request error under a continued session",
+      "input": {
+        "target": {
+          "status": 405,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "request_error"
+            ],
+            [
+              "X-DD-Session-State",
+              "continued"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "request_error"
+      }
+    },
+    {
+      "name": "a confined request error, relayed as a refusal on the pin",
+      "input": {
+        "target": {
+          "status": 400,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "refused"
+            ],
+            [
+              "X-DD-Session-State",
+              "continued"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "now",
+        "why": "refused_on_pin",
+        "newSession": true
+      }
+    },
+    {
+      "name": "delivered",
+      "input": {
+        "target": {
+          "status": 200,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "delivered"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "final"
+      }
+    },
+    {
+      "name": "delivered under a continued session",
+      "input": {
+        "target": {
+          "status": 200,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "delivered"
+            ],
+            [
+              "X-DD-Session-State",
+              "continued"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "final"
+      }
+    },
+    {
+      "name": "delivered under a rotated session: final first",
+      "input": {
+        "target": {
+          "status": 200,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "delivered"
+            ],
+            [
+              "X-DD-Session-State",
+              "rotated"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "final"
+      }
+    },
+    {
+      "name": "absent, new on a session already used: final first",
+      "input": {
+        "target": {
+          "status": 404,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "absent"
+            ],
+            [
+              "X-DD-Session-State",
+              "new"
+            ],
+            [
+              "X-DD-Session-Rotated",
+              "true"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "final"
+      }
+    },
+    {
+      "name": "absent",
+      "input": {
+        "target": {
+          "status": 404,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "absent"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "final"
+      }
+    },
+    {
+      "name": "a relayed 429 with the router's time: the router's, never the target's Retry-After",
+      "input": {
+        "target": {
+          "status": 429,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "refused"
+            ],
+            [
+              "Retry-After",
+              "3600"
+            ],
+            [
+              "X-DD-Retry-After-Ms",
+              "30000"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged",
+        "afterMs": 30000
+      }
+    },
+    {
+      "name": "a relayed 429 with only the target's Retry-After: no time",
+      "input": {
+        "target": {
+          "status": 429,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "refused"
+            ],
+            [
+              "Retry-After",
+              "120"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged"
+      }
+    },
+    {
+      "name": "a refusal with the router's time",
+      "input": {
+        "target": {
+          "status": 403,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "refused"
+            ],
+            [
+              "X-DD-Retry-After-Ms",
+              "31000"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged",
+        "afterMs": 31000
+      }
+    },
+    {
+      "name": "the requester's own judge refused, with the router's time",
+      "input": {
+        "target": {
+          "status": 200,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "delivered"
+            ],
+            [
+              "X-DD-Fetch-Outcome",
+              "refused"
+            ],
+            [
+              "X-DD-Retry-After-Ms",
+              "30000"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "judged",
+        "afterMs": 30000
+      }
+    },
+    {
+      "name": "a refusal on the pin with a time: now carries none",
+      "input": {
+        "target": {
+          "status": 403,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "refused"
+            ],
+            [
+              "X-DD-Session-State",
+              "continued"
+            ],
+            [
+              "X-DD-Retry-After-Ms",
+              "30000"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "now",
+        "why": "refused_on_pin",
+        "newSession": true
+      }
+    },
+    {
+      "name": "delivered with a time: never carries none",
+      "input": {
+        "target": {
+          "status": 200,
+          "headers": [
+            [
+              "X-DD-Answered-By",
+              "target"
+            ],
+            [
+              "X-DD-Target-Outcome",
+              "delivered"
+            ],
+            [
+              "X-DD-Retry-After-Ms",
+              "30000"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "final"
+      }
+    },
+    {
+      "name": "a 403 with X-DD-Target-Outcome but no X-DD-Answered-By: not double-crawl's",
+      "input": {
+        "target": {
+          "status": 403,
+          "headers": [
+            [
+              "X-DD-Target-Outcome",
+              "refused"
+            ]
+          ]
+        }
+      },
+      "advice": null
+    },
+    {
+      "name": "a 400 with X-DD-Target-Outcome: request_error but no X-DD-Answered-By: not double-crawl's",
+      "input": {
+        "target": {
+          "status": 400,
+          "headers": [
+            [
+              "X-DD-Target-Outcome",
+              "request_error"
+            ]
+          ]
+        }
+      },
+      "advice": null
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "status": 403,
+  "headers": [
+    [
+      "content-type",
+      "application/problem+json"
+    ]
+  ],
+  "body": {
+    "type": "about:blank",
+    "status": 403,
+    "code": "insufficient_scope",
+    "title": "Missing scope",
+    "detail": "The Billing API key lacks the billing:read scope."
+  }
+}

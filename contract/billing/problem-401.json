@@ -1,0 +1,16 @@
+{
+  "status": 401,
+  "headers": [
+    [
+      "content-type",
+      "application/problem+json"
+    ]
+  ],
+  "body": {
+    "type": "about:blank",
+    "status": 401,
+    "code": "invalid_billing_key",
+    "title": "Invalid Billing API key",
+    "detail": "Send Authorization: Bearer dcb_\u2026 with an active Billing API key."
+  }
+}

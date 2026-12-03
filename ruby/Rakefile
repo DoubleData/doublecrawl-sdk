@@ -1,0 +1,15 @@
+require "bundler/gem_tasks"
+require "minitest/test_task"
+require "standard/rake"
+
+# Matches the tag release-please creates for this package, ruby-v<version>.
+Bundler::GemHelper.tag_prefix = "ruby-"
+
+Minitest::TestTask.create
+
+desc "Lint the live-check example with Standard"
+task :standard_example do
+  sh "standardrb", File.expand_path("../examples/ruby/check.rb", __dir__)
+end
+
+task default: %i[test standard standard_example]
