@@ -202,6 +202,14 @@ class ClientTest < Minitest::Test
     assert_equal ["a=1", "b=2"], sent_json["headers"]["Cookie"]
   end
 
+  def test_header_order_capped_at_64_names
+    stub_router
+    names = (1..70).map { |i| "X-H#{i}" }
+    client.fetch("https://example.com/", headers: names.to_h { |name| [name, "v"] })
+    assert_equal names.first(64), sent_json["headerOrder"]
+    assert_equal 70, sent_json["headers"].size
+  end
+
   def test_no_header_order_without_headers
     stub_router
     client.fetch("https://example.com/")
