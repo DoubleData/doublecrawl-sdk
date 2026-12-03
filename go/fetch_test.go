@@ -243,6 +243,47 @@ func TestMultiValueHeadersSentInOrder(t *testing.T) {
 	}
 }
 
+func TestHeaderOrderSent(t *testing.T) {
+	srv, rec := fakeRouter(t, 200, delivered(), nil)
+	c := newClient(t, srv)
+	header := http.Header{"X-Zeta": {"z"}, "Cookie": {"a=1", "b=2"}, "Accept": {"text/html"}}
+	order := []string{"X-Zeta", "Cookie", "Accept"}
+	if _, err := c.Fetch(context.Background(), "https://example.com/", &doublecrawl.FetchOptions{Header: header, HeaderOrder: order}); err != nil {
+		t.Fatal(err)
+	}
+	var sent map[string]json.RawMessage
+	if err := json.Unmarshal(rec.get().body, &sent); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(sent["headerOrder"]); got != `["X-Zeta","Cookie","Accept"]` {
+		t.Errorf("headerOrder %s", got)
+	}
+
+	// No order given, none sent: an http.Header has no order to send.
+	if _, err := c.Fetch(context.Background(), "https://example.com/", &doublecrawl.FetchOptions{Header: header}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(rec.get().body), "headerOrder") {
+		t.Errorf("headerOrder sent without HeaderOrder: %s", rec.get().body)
+	}
+	if _, err := c.Fetch(context.Background(), "https://example.com/", nil); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(rec.get().body), "headerOrder") {
+		t.Errorf("headerOrder sent without headers: %s", rec.get().body)
+	}
+}
+
+func TestValidationRejectsHeaderOrder(t *testing.T) {
+	header := http.Header{"Accept": {"a"}}
+	expectValidation(t, "https://example.com/", &doublecrawl.FetchOptions{Header: header, HeaderOrder: []string{"Bad Name"}})
+	expectValidation(t, "https://example.com/", &doublecrawl.FetchOptions{Header: header, HeaderOrder: []string{""}})
+	err := expectValidation(t, "https://example.com/", &doublecrawl.FetchOptions{Header: header, HeaderOrder: []string{"Accept", "X-A", "accept"}})
+	if !strings.Contains(err.Error(), "twice") {
+		t.Errorf("error %q does not name the duplicate", err)
+	}
+}
+
 func TestNoAcceptEncodingByDefault(t *testing.T) {
 	srv, rec := fakeRouter(t, 200, delivered(), nil)
 	if _, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", nil); err != nil {

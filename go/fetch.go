@@ -23,6 +23,13 @@ type FetchOptions struct {
 	// Header holds the headers for the target; every value of a name is sent, in order.
 	// The SDK adds none, Accept-Encoding included.
 	Header http.Header
+	// HeaderOrder lists header names in the order they should be sent, each once; names
+	// match case-insensitively. An http.Header has no order, so without it the service
+	// sorts the application headers (Authorization, X-*, ...) by name. The service keeps
+	// this order for application headers, places a browser's own headers where its
+	// fingerprint profile does, sends headers not listed after those listed, and ignores
+	// names not in Header.
+	HeaderOrder []string
 	// Body is sent to the target as is; nil or empty sends none.
 	Body []byte
 	// Country is a two-letter country code for the exit, sent lower-cased; it takes
@@ -46,12 +53,13 @@ var (
 
 // wireRequest is the JSON body of POST /request; field order is the wire order.
 type wireRequest struct {
-	URL      string      `json:"url"`
-	Method   string      `json:"method"`
-	Headers  http.Header `json:"headers"`
-	Body     []byte      `json:"body,omitempty"`
-	Country  string      `json:"country,omitempty"`
-	Redirect string      `json:"redirect,omitempty"`
+	URL         string      `json:"url"`
+	Method      string      `json:"method"`
+	Headers     http.Header `json:"headers"`
+	HeaderOrder []string    `json:"headerOrder,omitempty"`
+	Body        []byte      `json:"body,omitempty"`
+	Country     string      `json:"country,omitempty"`
+	Redirect    string      `json:"redirect,omitempty"`
 }
 
 // Fetch asks the service for target and returns the target's answer as a Page,
@@ -195,6 +203,17 @@ func buildRequest(target string, opts *FetchOptions) (*wireRequest, error) {
 	if headers == nil {
 		headers = http.Header{}
 	}
+	seen := make(map[string]bool, len(opts.HeaderOrder))
+	for _, name := range opts.HeaderOrder {
+		if !headerNamePattern.MatchString(name) {
+			return nil, validationError("invalid header name %q in HeaderOrder", name)
+		}
+		lower := strings.ToLower(name)
+		if seen[lower] {
+			return nil, validationError("header name %q appears twice in HeaderOrder", name)
+		}
+		seen[lower] = true
+	}
 	if opts.SessionID != "" && !idPattern.MatchString(opts.SessionID) {
 		return nil, validationError("session id must be 1-128 characters of [A-Za-z0-9._-], got %q", opts.SessionID)
 	}
@@ -211,7 +230,7 @@ func buildRequest(target string, opts *FetchOptions) (*wireRequest, error) {
 	if method == "" {
 		method = http.MethodGet
 	}
-	wire := &wireRequest{URL: target, Method: method, Headers: headers, Body: opts.Body, Country: strings.ToLower(opts.Country)}
+	wire := &wireRequest{URL: target, Method: method, Headers: headers, HeaderOrder: opts.HeaderOrder, Body: opts.Body, Country: strings.ToLower(opts.Country)}
 	if opts.Redirect == "manual" {
 		wire.Redirect = "manual"
 	}
