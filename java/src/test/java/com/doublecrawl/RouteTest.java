@@ -175,6 +175,34 @@ class RouteTest {
         }
     }
 
+    /**
+     * A node this call failed that another call's success makes usable again does not send the call
+     * round the nodes again at once: each pass waits for a backoff end.
+     */
+    @Test
+    void testQueueDoesNotSpinOnNodesThisPassTried() throws Exception {
+        Route route = fixed(SHORT_BACKOFF, 5_000, A, B);
+        AtomicInteger calls = new AtomicInteger();
+        Route.Attempt<String> refusedSixTimes =
+                ip -> {
+                    if (calls.incrementAndGet() > 1) {
+                        // Another call's success on the node this pass tried before this one.
+                        synchronized (route) {
+                            route.selector.succeeded(A.equals(ip) ? B : A);
+                        }
+                    }
+                    if (calls.get() <= 6) {
+                        throw failure(Route.Kind.CONNECT);
+                    }
+                    return "answer from " + ip;
+                };
+        long start = System.nanoTime();
+        assertTrue(route.send(null, roomy(), true, null, refusedSixTimes).startsWith("answer"));
+        long ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        assertEquals(7, calls.get());
+        assertTrue(ms >= 100, "each pass waited for a backoff end, took " + ms);
+    }
+
     @Test
     void testS9QueueFullFailsAtOnce() {
         Route route = fixed(LONG_BACKOFF, 5_000, A);

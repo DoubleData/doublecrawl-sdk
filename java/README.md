@@ -379,11 +379,11 @@ first call alone and wait for its answer; later calls can run in parallel. A ses
 The fetch API runs on several router nodes behind `api.doublecrawl.com`. `fetch` connects to them by address
 itself, instead of leaving the choice to the system's resolver:
 
-- **Finding them.** The first call reads the hostname's IPv4 addresses (A records) through the client's `Dns`,
-  waiting at most 5 seconds; after that the SDK asks a node for the current list every 30 seconds, every 5
-  seconds while a node is left out or a call waits. A call starts the refresh on a background daemon thread and
-  does not wait for it. An address leaves the list after three answers without it. While no address is known,
-  calls go by hostname.
+- **Finding them.** The first call reads the hostname's IPv4 addresses through the client's `Dns` (by default
+  the system resolver, the hosts file included), waiting at most 5 seconds; after that the SDK asks a node for
+  the current list every 30 seconds, every 5 seconds while a node is left out or a call waits. A call starts
+  the refresh on a background daemon thread and does not wait for it. An address leaves the list after three
+  answers without it. While no address is known, calls go by hostname.
 - **Sessions.** Calls with the same session id go to the same node while it is usable; calls without one are
   spread at random. A session also works on another node, so a move is not an error; the same node only lets the
   service reuse what it holds for the session.

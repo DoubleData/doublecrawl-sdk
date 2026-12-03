@@ -157,11 +157,17 @@ final class Route {
         boolean exempt = firstSend;
         DoubleCrawlException last = previous;
         while (true) {
+            long seen;
+            synchronized (this) {
+                seen = generation;
+            }
+            List<String> tried = new ArrayList<>(order.size());
             for (String ip : order) {
                 if (!exempt && deadline - now() < FLOOR_MS) {
                     throw unavailable(BELOW_FLOOR, last);
                 }
                 exempt = false;
+                tried.add(ip);
                 T out;
                 try {
                     out = attempt.send(ip);
@@ -178,7 +184,9 @@ final class Route {
                 }
                 return out;
             }
-            order = queue(sessionId, deadline, last);
+            // A send after a wait is never the call's first: the floor applies.
+            exempt = false;
+            order = queue(sessionId, deadline, last, tried, seen);
         }
     }
 
@@ -206,12 +214,21 @@ final class Route {
     }
 
     /**
-     * Waits for a backoff to end, the set to change or a node to answer {@code /nodes}, then
-     * returns every node. A wait that runs out with the floor left returns the nodes that never
-     * acted on a call; otherwise the call ends {@code unavailable}.
+     * Waits for a backoff to end, the set to change or a node to answer {@code /nodes} since
+     * generation {@code seen} (taken before the call's last pass), then returns every node. A wait
+     * that runs out with the floor left returns the nodes that never acted on a call; otherwise the
+     * call ends {@code unavailable}.
+     *
+     * <p>Before any wait, only a usable node that the last pass did not try ({@code tried}) returns
+     * at once: a node it tried waits for a release even when another call's success made it usable
+     * again, or the call would go round the nodes, opening connects, until its floor.
      */
     private synchronized List<String> queue(
-            String sessionId, long deadline, DoubleCrawlException last) {
+            String sessionId,
+            long deadline,
+            DoubleCrawlException last,
+            List<String> tried,
+            long seen) {
         long start = now();
         long until = Math.min(start + queueWaitMs, deadline - FLOOR_MS - FLOOR_MARGIN_MS);
         if (until <= start) {
@@ -221,11 +238,13 @@ final class Route {
             throw unavailable(QUEUE_MAX + " calls already wait for one", last);
         }
         waiting++;
-        long seen = generation;
+        boolean waited = false;
         try {
             while (true) {
                 refresh();
-                if (generation != seen || !selector.order(null).isEmpty()) {
+                List<String> usable = selector.order(null);
+                if (generation != seen
+                        || (waited ? !usable.isEmpty() : !tried.containsAll(usable))) {
                     return selector.all(sessionId);
                 }
                 long t = now();
@@ -240,6 +259,7 @@ final class Route {
                 }
                 Long expiry = selector.nextExpiry();
                 await((expiry == null ? until : Math.min(until, expiry)) - t);
+                waited = true;
             }
         } finally {
             waiting--;
