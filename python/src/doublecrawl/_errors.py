@@ -34,6 +34,11 @@ class APITimeoutError(APIConnectionError):
     """The call's timeout passed before the service answered."""
 
 
+class APIUnavailableError(APIConnectionError):
+    """No router node was usable; `__cause__` is the last node's error, if any. Retried as that
+    error would be, and as a refused connection when no node was tried."""
+
+
 class OutcomeError(DoubleCrawlError):
     """Raised by `Page.raise_for_outcome()` for a page that was not delivered; `page` holds the
     target's answer. Catch this to handle `AbsentError` and `RefusedError` alike."""

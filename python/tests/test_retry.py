@@ -164,5 +164,6 @@ def test_deadline_spans_retries(fetch: Fetch, clock: Clock) -> None:
 
     fetch(slow, timeout=95)
     first, second = (r.extensions["timeout"] for r in recorder.requests)
-    assert first == dict.fromkeys(("connect", "read", "write", "pool"), 95)
+    # The connect has its own 5 s limit within the call's time.
+    assert first == {"connect": 5, **dict.fromkeys(("read", "write", "pool"), 95)}
     assert second["read"] == pytest.approx(95 - 2 - clock.sleeps[0])

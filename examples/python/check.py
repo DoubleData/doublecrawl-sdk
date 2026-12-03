@@ -4,6 +4,7 @@
 import asyncio
 import inspect
 import secrets
+import socket
 import sys
 
 from doublecrawl import (
@@ -81,6 +82,12 @@ async def country_is_accepted(client):
     check(page.outcome == "delivered", f"outcome {page.outcome}")
 
 
+async def unreachable_node_is_passed_over(client):
+    for session_id in (None, f"py-nodes-{secrets.token_hex(4)}"):
+        page = await done(client.fetch("https://example.com/", session_id=session_id))
+        check(page.outcome == "delivered", f"outcome {page.outcome}")
+
+
 async def local_validation(client):
     await raises(lambda: client.fetch("ftp://example.com/"), ValidationError)
     await raises(lambda: client.fetch("https://example.com/", timeout=10), ValidationError)
@@ -115,6 +122,17 @@ CHECKS = [
     ("missing page is absent", missing_page_is_absent, {}),
     ("session is kept", session_is_kept, {}),
     ("country is accepted", country_is_accepted, {}),
+    # 192.0.2.1 is a documentation address that never answers; 100 s leaves room to move on
+    # after its 5 s.
+    (
+        "router nodes: an unreachable node is passed over",
+        unreachable_node_is_passed_over,
+        {
+            "nodes": ["192.0.2.1", *socket.gethostbyname_ex("api.doublecrawl.com")[2]],
+            "timeout": 100,
+        },
+    ),
+    ("router nodes off", fetch_example, {"nodes": []}),
     ("local validation", local_validation, {}),
     ("invalid api key", invalid_api_key, {"api_key": "ddr_invalid"}),
     ("billing", billing, {}),
