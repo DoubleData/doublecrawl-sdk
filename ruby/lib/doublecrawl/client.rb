@@ -267,7 +267,7 @@ module DoubleCrawl
         nil
       end
       data = {} unless data.is_a?(Hash) && data["code"].is_a?(String)
-      code = data.fetch("code", "unknown")
+      code = data["code"].to_s.empty? ? "unknown" : data["code"]
       message = (data["error"].is_a?(String) && !data["error"].empty?) ? data["error"] : code
       retry_after = Wire.integer(headers["Retry-After"])
       APIError.class_for(status, code).new(message, status: status, code: code,

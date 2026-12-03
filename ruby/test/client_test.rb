@@ -377,6 +377,14 @@ class ClientTest < Minitest::Test
     assert_equal ["unknown", nil, 3000], [error.code, error.request_id, error.retry_after_ms]
   end
 
+  def test_router_error_with_empty_code_is_unknown
+    ['{"code":""}', '{"error":"boom"}'].each do |body|
+      stub_router(status: 400, headers: {"X-DD-Answered-By" => "double-router"}, body: body)
+      error = assert_raises(DoubleCrawl::BadRequestError) { client.fetch("https://example.com/") }
+      assert_equal "unknown", error.code, body
+    end
+  end
+
   def test_negative_retry_after_is_absent
     router_error = {"X-DD-Answered-By" => "double-router"}
     stub_router(status: 503, headers: router_error.merge("Retry-After" => "-3"), body: "oops")
