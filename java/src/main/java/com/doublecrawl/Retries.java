@@ -75,8 +75,8 @@ final class Retries {
      * Whether a fetch that failed with {@code failure} may be sent again now. Only failures where
      * the target was not reached qualify; a non-idempotent method is resent only when the service
      * certainly did not act on it. A rejected certificate is a setup error, never retried. No
-     * usable router node is retried as its last node's error would be, and as a refused connection
-     * when no node was tried.
+     * usable router node is retried as its last node's error would be, and for any method when no
+     * node was tried: its cause is then no connection error, such as the error the call retried.
      */
     static boolean retryable(DoubleCrawlException failure, String method) {
         boolean idempotent = "GET".equals(method) || "HEAD".equals(method);
@@ -88,7 +88,7 @@ final class Retries {
         }
         if (failure instanceof ApiUnavailableException) {
             Throwable last = failure.getCause();
-            return !(last instanceof DoubleCrawlException)
+            return !(last instanceof ApiConnectionException)
                     || retryable((DoubleCrawlException) last, method);
         }
         if (failure instanceof ServerException) {

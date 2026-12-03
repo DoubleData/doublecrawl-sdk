@@ -1,6 +1,9 @@
 package com.doublecrawl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.doublecrawl.errors.ApiConnectionException;
@@ -8,6 +11,7 @@ import com.doublecrawl.errors.ApiException;
 import com.doublecrawl.errors.ApiTimeoutException;
 import com.doublecrawl.errors.ApiUnavailableException;
 import com.doublecrawl.errors.DoubleCrawlException;
+import com.doublecrawl.errors.TargetUnreachedException;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.net.ConnectException;
@@ -86,6 +90,46 @@ class RetryAdviceTest {
         assertTrue(names.containsAll(ALLOWLIST.keySet()), "allowlist names a missing row");
         assertEquals(List.of(), mismatches);
         assertEquals(names.size() - ALLOWLIST.size(), checked);
+    }
+
+    /**
+     * A POST's 502 target_unreached with X-DD-Retry-After-Ms 0, whose retry finds no node to try:
+     * the unavailable error, caused by the retried 502, is sent again as nothing was reached.
+     */
+    @Test
+    void testRetryNowThenNoNodeIsRetried() throws IOException {
+        Headers.Builder headers =
+                new Headers.Builder()
+                        .add("X-DD-Answered-By", "double-router")
+                        .add("X-DD-Retry-After-Ms", "0");
+        DoubleCrawlException now =
+                read(
+                        502,
+                        headers,
+                        "{\"code\":\"target_unreached\"}".getBytes(StandardCharsets.UTF_8));
+        assertTrue(Retries.retryable(now, "POST"));
+        DoubleCrawlException previous = Retries.unwrap(now);
+        assertInstanceOf(TargetUnreachedException.class, previous);
+
+        Route route = new Route("api.test", List.of("192.0.2.1"), ip -> null, host -> List.of());
+        synchronized (route) {
+            route.selector.eject("192.0.2.1", Selector.Reason.BLACK_HOLE);
+            route.waiting = Route.QUEUE_MAX;
+        }
+        ApiUnavailableException e =
+                assertThrows(
+                        ApiUnavailableException.class,
+                        () ->
+                                route.send(
+                                        null,
+                                        Route.now() + 120_000,
+                                        false,
+                                        previous,
+                                        ip -> {
+                                            throw new AssertionError("no node is usable");
+                                        }));
+        assertSame(previous, e.getCause());
+        assertTrue(Retries.retryable(e, "POST"));
     }
 
     /** The failure a fetch sees for a row's input, or {@code null} for a page. */
