@@ -235,8 +235,8 @@ The SDK retries a failed call at most `max_retries:` times (default `1`), only i
 after the wait, and only on:
 
 - a refused connection, for any method;
-- a connection that broke off before the answer, a 5xx from something other than the service, or a
-  `500 internal_error`, for `GET` and `HEAD` only;
+- a connection that broke off before the answer, a 5xx from something other than the service, or a `500`
+  from the service, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
 
 With the default 95-second timeout, a retry fits only when the first attempt failed within about 4 seconds;

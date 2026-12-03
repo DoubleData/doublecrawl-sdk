@@ -39,6 +39,12 @@ class RetryTest < Minitest::Test
     assert_in_delta 1, @clock.waits.first, 0.2
   end
 
+  def test_retry_any_service_500_get
+    stub_answers(:post, ROUTER, INTERNAL.merge(body: '{"code":"something_new"}'), DELIVERED)
+    assert_equal "ok", fetch.text
+    assert_equal 2, @requests.size
+  end
+
   def test_retry_id_cut_to_128
     stub_answers(:post, ROUTER, *[INTERNAL] * 10, DELIVERED)
     fetch(request_id: "a" * 128, max_retries: 10, timeout: 200)

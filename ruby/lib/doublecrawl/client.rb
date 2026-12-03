@@ -33,7 +33,7 @@ module DoubleCrawl
     # @param timeout [Numeric] seconds a whole fetch call may take, retries included; at least 90
     # @param max_retries [Integer] 0 or more: how often a failed call is retried. For fetch only these failures are, and
     #   only while at least 90 s of the timeout remain after a 1 s pause: connection refused; for GET and HEAD
-    #   also a reset connection, a 5xx without X-DD-Answered-By, or +500 internal_error+; +502 target_unreached+
+    #   also a reset connection, a 5xx without X-DD-Answered-By, or the service's own 500; +502 target_unreached+
     #   with +X-DD-Retry-After-Ms: 0+. Any other failure carries +retry_after_ms+ instead. See {Billing} for
     #   its retries.
     # @param billing_timeout [Numeric] seconds a whole Billing call may take, retries included; above 0
@@ -255,7 +255,7 @@ module DoubleCrawl
     def retry_now?(error, headers, idempotent)
       case error
       when TargetUnreachedError then Wire.integer(headers["X-DD-Retry-After-Ms"]) == 0
-      when ServerError then idempotent && error.status == 500 && error.code == "internal_error"
+      when ServerError then idempotent && error.status == 500
       else false
       end
     end
