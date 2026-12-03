@@ -145,6 +145,16 @@ final class FetchTest extends TestCase
         self::assertFalse($this->request(0)->hasHeader('X-DD-Session-Id'));
     }
 
+    public function testEmptyMethodIsGet(): void
+    {
+        $client = $this->client([new Response(500, ['X-DD-Answered-By' => 'double-router'], '{"code":"internal_error"}'), self::target()], maxRetries: 1);
+
+        $client->fetch('https://example.com/', method: '');
+
+        self::assertCount(2, $this->history, 'retried as a GET');
+        self::assertSame('GET', json_decode((string) $this->request(0)->getBody(), true)['method'] ?? null);
+    }
+
     public function testRedirectFollowIsOmitted(): void
     {
         $this->client([self::target()])->fetch('https://example.com/', redirect: 'follow');

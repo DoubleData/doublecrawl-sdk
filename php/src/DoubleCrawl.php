@@ -106,7 +106,7 @@ final class DoubleCrawl
      * Fetches a page through DoubleCrawl.
      *
      * @param string $url absolute http or https URL of the page
-     * @param string $method HTTP method for the target, sent upper-cased
+     * @param string $method HTTP method for the target, sent upper-cased; empty means GET
      * @param array<string, string|array<string>> $headers headers for the target; a list sends every value in order, and the order of the names is sent too
      * @param ?string $body request body bytes for the target
      * @param ?string $country two-letter country to fetch from; sent, takes effect when the service honours it
@@ -136,6 +136,7 @@ final class DoubleCrawl
             throw new ConfigurationException('No API key: pass apiKey or set DOUBLECRAWL_API_KEY');
         }
         $timeout ??= $this->timeout;
+        $method = $method === '' ? 'GET' : strtoupper($method);
         $deadline = Transport::now() + $timeout;
         self::validate($url, $headers, $country, $sessionId, $redirect, $requestId, $timeout);
         $payload = self::payload($url, $method, $headers, $body, $country, $redirect);
@@ -147,7 +148,7 @@ final class DoubleCrawl
             'X-DD-Session-Id' => $sessionId,
         ], fn(?string $value): bool => $value !== null), $payload);
 
-        return $this->send($request, $requestId, in_array(strtoupper($method), ['GET', 'HEAD'], true), $deadline, $timeout);
+        return $this->send($request, $requestId, in_array($method, ['GET', 'HEAD'], true), $deadline, $timeout);
     }
 
     /**
@@ -234,7 +235,7 @@ final class DoubleCrawl
     {
         $sent = array_map(fn(string|array $value): array => is_array($value) ? array_values($value) : [$value], $headers);
 
-        $payload = ['url' => $url, 'method' => strtoupper($method), 'headers' => (object) $sent];
+        $payload = ['url' => $url, 'method' => $method, 'headers' => (object) $sent];
         if ($sent !== []) {
             // The order the caller gave its headers in, kept by the service for application headers.
             $payload['headerOrder'] = array_slice(array_keys($sent), 0, self::MAX_HEADER_ORDER);
