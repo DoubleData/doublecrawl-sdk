@@ -33,6 +33,11 @@ final class Fixtures {
         throw new IllegalArgumentException("no fixture named " + name);
     }
 
+    /** The rows of {@code retry-advice.json}. */
+    static JsonNode retryAdvice() {
+        return read(CONTRACT + "/retry-advice.json").get("rows");
+    }
+
     /** The recorded router answer of a {@code fixtures.json} case. */
     static MockResponse answer(JsonNode c) {
         JsonNode response = c.get("response");
