@@ -1,6 +1,7 @@
 import { Agent as HttpAgent, globalAgent as httpGlobalAgent, request as httpRequest, type IncomingMessage } from 'node:http';
 import { Agent as HttpsAgent, globalAgent as httpsGlobalAgent, request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
+import { checkServerIdentity, type PeerCertificate } from 'node:tls';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { APIConnectionError, APITimeoutError, ConfigurationError, ValidationError } from './errors.js';
 
@@ -106,6 +107,17 @@ function nodeAgent(protocol: string, ip: string): HttpAgent {
 }
 
 /**
+ * TLS options that check the certificate against the base host while connecting to a node's IP: SNI for a name;
+ * for an IP literal no SNI (TLS forbids it) and a check against that IP, not the node's.
+ */
+function tlsHost(hostname: string) {
+  const bare = hostname.replace(/^\[|\]$/g, '');
+  return isIP(bare)
+    ? { checkServerIdentity: (_host: string, cert: PeerCertificate) => checkServerIdentity(bare, cert) }
+    : { servername: hostname };
+}
+
+/**
  * Whether a request to `url` would go through a proxy or an agent other than Node's own: Node's environment proxy
  * (`NODE_USE_ENV_PROXY`, `--use-env-proxy`) on the global agent, or a global agent replaced by another class.
  */
@@ -151,7 +163,7 @@ export async function send(
             host: ip,
             hostname: ip,
             agent: opts.agent ?? nodeAgent(req.url.protocol, ip),
-            ...(tls && !isIP(req.url.hostname) && { servername: req.url.hostname }),
+            ...(tls && tlsHost(req.url.hostname)),
           }),
         },
         resolve,

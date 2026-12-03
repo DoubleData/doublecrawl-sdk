@@ -9,7 +9,7 @@ import type { NodesAnswer } from '../src/nodes.js';
 import { QUEUE_MAX, Route, type RouteCall, type RouteOptions } from '../src/route.js';
 import { Selector } from '../src/select.js';
 import { startFakeServer, targetReply, type FakeServer } from './support/fake-server.js';
-import { cert, key } from './support/tls.js';
+import { cert, certIp1, certIp2, key, keyIp1, keyIp2 } from './support/tls.js';
 
 const [A, B, C] = ['10.0.0.1', '10.0.0.2', '10.0.0.3'] as [string, string, string];
 const T0 = 1_000_000;
@@ -322,7 +322,7 @@ describe('S17 when routing applies', () => {
 describe('send to a node', () => {
   it('connects to the IP with SNI and certificate check for the base host', async () => {
     const server = createTlsServer({ cert, key }, (req, res) => {
-      res.end(`${(req.socket as TLSSocket).servername} ${req.headers.host}`);
+      res.end(`${(req.socket as TLSSocket & { servername?: string }).servername} ${req.headers.host}`);
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const { port } = server.address() as AddressInfo;
@@ -342,6 +342,30 @@ describe('send to a node', () => {
       agent.destroy();
       server.close();
     }
+  });
+
+  it('checks the certificate against an IP-literal base host, not the node IP', async () => {
+    const getWith = async (serverCert: string, serverKey: string) => {
+      const server = createTlsServer({ cert: serverCert, key: serverKey }, (_req, res) => res.end('ok'));
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const { port } = server.address() as AddressInfo;
+      const agent = new HttpsAgent({ ca: [certIp1, certIp2] });
+      try {
+        return await settle(
+          send({ url: new URL(`https://127.0.0.2:${port}/`), method: 'GET', headers: {} }, Date.now() + 5_000, undefined, {
+            ip: '127.0.0.1',
+            agent,
+          }),
+        );
+      } finally {
+        agent.destroy();
+        server.close();
+      }
+    };
+    const wrong = await getWith(certIp1, keyIp1); // valid for the node IP only
+    expect(wrong).toBeInstanceOf(APIConnectionError);
+    expect(failureKind(wrong)).toBe('connect');
+    expect(((await getWith(certIp2, keyIp2)) as { body: Buffer }).body.toString()).toBe('ok');
   });
 
   it('classifies a refused connect, a drop after the request and a timeout', async () => {
