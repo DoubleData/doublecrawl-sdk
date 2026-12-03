@@ -196,6 +196,14 @@ def test_header_order_sent_as_given(fetch: Fetch) -> None:
     assert recorder.body["headerOrder"] == ["X-Zeta", "Cookie", "Accept"]
 
 
+def test_header_order_capped_at_64(fetch: Fetch) -> None:
+    recorder = Recorder()
+    names = [f"X-H{i}" for i in range(70)]
+    fetch(recorder, headers=[(n, "v") for n in names])
+    assert recorder.body["headerOrder"] == names[:64]
+    assert list(recorder.body["headers"]) == names
+
+
 def test_no_header_order_without_headers(fetch: Fetch) -> None:
     recorder = Recorder()
     fetch(recorder)

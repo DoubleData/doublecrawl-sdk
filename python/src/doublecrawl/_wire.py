@@ -89,7 +89,8 @@ def build_request(
     payload: dict[str, Any] = {"url": url, "method": method.upper(), "headers": grouped}
     if grouped:
         # The order the caller gave its headers in, kept by the service for application headers.
-        payload["headerOrder"] = list(grouped)
+        # The router takes at most 64 names (maxHeaderOrderEntries) and places unlisted ones after.
+        payload["headerOrder"] = list(grouped)[:64]
     if body is not None:
         raw = body.encode() if isinstance(body, str) else body
         payload["body"] = base64.b64encode(raw).decode("ascii")
