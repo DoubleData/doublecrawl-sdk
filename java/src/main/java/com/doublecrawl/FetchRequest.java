@@ -87,8 +87,8 @@ public final class FetchRequest {
         headers.forEach((name, values) -> values.forEach(headerJson.putArray(name)::add));
         if (!headers.isEmpty()) {
             // The order the headers were added in, kept by the service for application headers.
-            // The router rejects more than 64 names (maxHeaderOrderEntries); it places unlisted
-            // headers after the listed ones, so the first 64 suffice.
+            // The service accepts at most 64 names in headerOrder; it places unlisted headers
+            // after the listed ones, so the first 64 suffice.
             headers.keySet().stream()
                     .limit(MAX_HEADER_ORDER)
                     .forEach(json.putArray("headerOrder")::add);

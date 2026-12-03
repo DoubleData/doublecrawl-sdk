@@ -1,7 +1,7 @@
 package com.doublecrawl.errors;
 
 /**
- * No router node was usable: each one tried refused the connection, did not connect in time or
+ * No API server was usable: each one tried refused the connection, did not connect in time or
  * failed the TLS handshake, and none came back while the call waited. {@link #getCause()} is the
  * last node's error, if any. Retried as that error would be, and as a refused connection when no
  * node was tried.

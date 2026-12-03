@@ -13,7 +13,7 @@ import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
- * Orders router nodes for a call (rendezvous hashing per session, else random) and tracks their
+ * Orders API servers for a call (rendezvous hashing per session, else random) and tracks their
  * health. Times are milliseconds of {@code now}. Not thread-safe; the {@link Route} that owns it
  * locks.
  */

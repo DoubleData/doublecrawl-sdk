@@ -22,6 +22,16 @@ public final class Page {
     private final Long redirects;
     private final String sessionId;
     private final String sessionState;
+
+    /** {@link #sessionState()} of a session's first call. */
+    public static final String SESSION_NEW = "new";
+
+    /** {@link #sessionState()} when the session was kept. */
+    public static final String SESSION_CONTINUED = "continued";
+
+    /** {@link #sessionState()} when the session moved to a new exit address. */
+    public static final String SESSION_ROTATED = "rotated";
+
     private final Long retryAfterMs;
 
     Page(int status, Map<String, List<String>> headers, byte[] body, String sentRequestId) {
@@ -130,7 +140,8 @@ public final class Page {
     }
 
     /**
-     * @return {@code "new"}, {@code "continued"} or {@code "rotated"}, for session requests
+     * @return {@link #SESSION_NEW}, {@link #SESSION_CONTINUED} or {@link #SESSION_ROTATED}, for
+     *     session requests
      */
     public Optional<String> sessionState() {
         return Optional.ofNullable(sessionState);

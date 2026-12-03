@@ -111,7 +111,7 @@ public final class DoubleCrawl implements AutoCloseable {
      * @throws com.doublecrawl.errors.ConfigurationException when no API key is configured
      * @throws com.doublecrawl.errors.ApiException when the service answers with an error
      * @throws com.doublecrawl.errors.ApiConnectionException when the service cannot be reached
-     * @throws com.doublecrawl.errors.ApiUnavailableException when no router node was usable
+     * @throws com.doublecrawl.errors.ApiUnavailableException when no API server was usable
      * @throws com.doublecrawl.errors.ApiTimeoutException when the call outlasts its timeout
      */
     public Page fetch(FetchRequest request) {
@@ -121,7 +121,8 @@ public final class DoubleCrawl implements AutoCloseable {
         }
         if (apiKey == null) {
             throw new ConfigurationException(
-                    "no API key: set apiKey(..) on the builder or DOUBLECRAWL_API_KEY");
+                    "no API key: pass apiKey(..) to the builder or set DOUBLECRAWL_API_KEY"
+                            + " (create one at https://app.doublecrawl.com/keys)");
         }
         String requestId = request.requestId().orElseGet(DoubleCrawl::randomId);
         Duration callTimeout = request.timeout().orElse(timeout);
@@ -197,15 +198,15 @@ public final class DoubleCrawl implements AutoCloseable {
     }
 
     /**
-     * @return whether fetches go over the router nodes now: routing applies and no proxy does
+     * @return whether fetches go over the API servers now: routing applies and no proxy does
      */
     boolean routes() {
         return route != null && !wire.proxied();
     }
 
     /**
-     * Router-node routing for {@code base}: over the given nodes when there are any; none for an
-     * empty list; else discovered when {@code base} is {@code https} with a DNS name.
+     * Routing over the API servers for {@code base}: over the given nodes when there are any; none
+     * for an empty list; else discovered when {@code base} is {@code https} with a DNS name.
      */
     private static Route route(
             HttpUrl base, List<String> fixed, String apiKey, Wire wire, OkHttpClient http) {
@@ -448,7 +449,7 @@ public final class DoubleCrawl implements AutoCloseable {
          * Uses {@code httpClient}'s connection pool, dispatcher, interceptors and DNS. The SDK
          * turns off its redirects, connection retries and read timeout, sets a 5-second connect
          * timeout (TLS handshake included) for fetches, and does not close it. With a proxy on it,
-         * fetches go by hostname instead of over the router nodes.
+         * fetches go by hostname instead of over the API servers.
          *
          * @param httpClient the OkHttp client to build on
          * @return this builder
@@ -459,7 +460,7 @@ public final class DoubleCrawl implements AutoCloseable {
         }
 
         /**
-         * Fixes the router nodes fetches go to, instead of discovering them; an empty list sends
+         * Fixes the API servers fetches go to, instead of discovering them; an empty list sends
          * every fetch by the base URL's hostname. A non-empty list routes also with an {@code http}
          * base URL. A proxy on the HTTP client wins: with one, fetches go by hostname.
          *

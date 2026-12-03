@@ -16,7 +16,7 @@ import java.util.stream.Collectors;
 import okhttp3.Headers;
 
 /**
- * The router nodes behind the base host: new IPs join at once, a known IP leaves after 3 answers
+ * The API servers behind the base host: new IPs join at once, a known IP leaves after 3 answers
  * without it, and the set is never emptied by an answer. Pure state, no I/O and no locking; the
  * {@link Route} that owns it does both.
  */
@@ -36,7 +36,7 @@ final class NodeSet {
 
     static final long NODES_CONNECT_TIMEOUT_MS = 2_000;
 
-    /** What {@link #read} returns when the router does not serve {@code /nodes}; compare by ==. */
+    /** What {@link #read} returns when the service does not serve {@code /nodes}; compare by ==. */
     static final List<String> NOT_SERVED = Collections.unmodifiableList(new ArrayList<>());
 
     private static final String OCTET = "(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])";
@@ -48,7 +48,7 @@ final class NodeSet {
     /** When the last refresh ended, in ms of the route's clock; null before the first. */
     Long lastRefresh;
 
-    /** The router answered that it does not serve {@code /nodes}: DNS stays the source. */
+    /** The service answered that it does not serve {@code /nodes}: DNS stays the source. */
     boolean notServed;
 
     NodeSet(List<String> ips) {
@@ -67,8 +67,8 @@ final class NodeSet {
      * Reads a {@code /nodes} answer, untrusted input: {@code {"nodes":[{"ip":"…"}, …]}} with IPv4
      * entries only, duplicates folded, at most 64.
      *
-     * @return the list (possibly empty); {@link #NOT_SERVED} for the router's own {@code 404}; null
-     *     for anything else
+     * @return the list (possibly empty); {@link #NOT_SERVED} for the service's own {@code 404};
+     *     null for anything else
      */
     static List<String> read(int status, Headers headers, byte[] body) {
         if (status == 404 && "double-router".equals(headers.get("X-DD-Answered-By"))) {
@@ -143,7 +143,7 @@ final class NodeSet {
         if (lastRefresh == null) {
             return true;
         }
-        // A router without /nodes gains nothing from being asked faster.
+        // A service without /nodes gains nothing from being asked faster.
         boolean fast = (urgent && !notServed) || ips.isEmpty();
         return now - lastRefresh >= (fast ? URGENT_REFRESH_MS : STEADY_REFRESH_MS);
     }

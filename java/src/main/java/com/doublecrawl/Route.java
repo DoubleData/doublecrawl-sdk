@@ -14,7 +14,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Sends a fetch over the router nodes: picks a node per send, fails over when a node was never
+ * Sends a fetch over the API servers: picks a node per send, fails over when a node was never
  * reached, queues calls while none is usable, and refreshes the node set in the background. Safe to
  * share between threads: one lock, this route's monitor, guards the set, the health and the queue.
  */
@@ -272,7 +272,7 @@ final class Route {
             wait(Math.max(1, ms));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new ApiConnectionException("interrupted while waiting for a router node", e);
+            throw new ApiConnectionException("interrupted while waiting for an API server", e);
         }
     }
 
@@ -370,7 +370,8 @@ final class Route {
         }
     }
 
-    private static ApiUnavailableException unavailable(String why, DoubleCrawlException last) {
-        return new ApiUnavailableException("no router node was usable: " + why, last);
+    private ApiUnavailableException unavailable(String why, DoubleCrawlException last) {
+        return new ApiUnavailableException(
+                "could not connect to " + host + ": " + why + "; retry later", last);
     }
 }

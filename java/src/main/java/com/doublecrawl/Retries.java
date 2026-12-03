@@ -75,7 +75,7 @@ final class Retries {
      * Whether a fetch that failed with {@code failure} may be sent again now. Only failures where
      * the target was not reached qualify; a non-idempotent method is resent only when the service
      * certainly did not act on it. A rejected certificate is a setup error, never retried. No
-     * usable router node is retried as its last node's error would be, and for any method when no
+     * usable API server is retried as its last node's error would be, and for any method when no
      * node was tried: its cause is then no connection error, such as the error the call retried.
      */
     static boolean retryable(DoubleCrawlException failure, String method) {

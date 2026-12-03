@@ -178,7 +178,8 @@ public final class Billing {
         }
         if (key == null) {
             throw new ConfigurationException(
-                    "no billing key: set billingKey(..) on the builder or DOUBLECRAWL_BILLING_KEY");
+                    "no billing key: pass billingKey(..) to the builder or set DOUBLECRAWL_BILLING_KEY"
+                            + " (create one at https://app.doublecrawl.com/keys)");
         }
         Request request =
                 new Request.Builder()

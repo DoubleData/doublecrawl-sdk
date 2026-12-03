@@ -215,7 +215,9 @@ class RouteTest {
         ApiUnavailableException e =
                 assertThrows(ApiUnavailableException.class, () -> send(route, null, fake));
         assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) < 1_000);
-        assertTrue(e.getMessage().contains("1000 calls already wait"), e.getMessage());
+        assertEquals(
+                "could not connect to api.test: 1000 calls already wait for one; retry later",
+                e.getMessage());
         assertTrue(e.getCause().getCause() instanceof ConnectException);
     }
 

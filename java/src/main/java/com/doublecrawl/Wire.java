@@ -28,7 +28,7 @@ import okhttp3.Response;
 import okhttp3.ResponseBody;
 
 /**
- * One HTTP exchange with the fetch API, by hostname or to one router node, with the connect (TLS
+ * One HTTP exchange with the fetch API, by hostname or to one API server, with the connect (TLS
  * handshake included) bounded by its own limit.
  */
 final class Wire {
@@ -98,7 +98,7 @@ final class Wire {
     /**
      * Sends {@code request} and reads the whole answer, which is then held in memory.
      *
-     * @param ip the router node to connect to; null for the base URL's hostname
+     * @param ip the API server to connect to; null for the base URL's hostname
      * @param deadline when the exchange ends, in {@link System#nanoTime()}
      * @param timeout the timeout that set {@code deadline}, for the error message
      * @param connectLimitMs the longest the connect may take, TLS handshake included
