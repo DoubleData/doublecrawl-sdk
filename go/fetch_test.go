@@ -282,6 +282,18 @@ func TestValidationRejectsHeaderOrder(t *testing.T) {
 	if !strings.Contains(err.Error(), "twice") {
 		t.Errorf("error %q does not name the duplicate", err)
 	}
+	long := make([]string, 65)
+	for i := range long {
+		long[i] = fmt.Sprintf("X-H%d", i)
+	}
+	err = expectValidation(t, "https://example.com/", &doublecrawl.FetchOptions{Header: header, HeaderOrder: long})
+	if !strings.Contains(err.Error(), "64") {
+		t.Errorf("error %q does not name the limit", err)
+	}
+	srv, _ := fakeRouter(t, 200, delivered(), nil)
+	if _, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", &doublecrawl.FetchOptions{Header: header, HeaderOrder: long[:64]}); err != nil {
+		t.Errorf("64 names: %v", err)
+	}
 }
 
 func TestNoAcceptEncodingByDefault(t *testing.T) {

@@ -163,7 +163,7 @@ non-ASCII characters and stray `%` signs pass. The fields of `FetchOptions`, all
 | --- | --- | --- | --- |
 | `Method` | `string` | `"GET"` | HTTP method for the target, sent upper-cased |
 | `Header` | `http.Header` | none | Headers for the target; every value of a name is sent, in order |
-| `HeaderOrder` | `[]string` | none | Header names in the order to send them, each once; without it the service sorts your application headers by name |
+| `HeaderOrder` | `[]string` | none | Header names in the order to send them, each once, at most 64; without it the service sorts your application headers by name |
 | `Body` | `[]byte` | none | Body for the target, sent byte for byte |
 | `Country` | `string` | none | Two-letter country code to fetch from, such as `"DE"` (see below) |
 | `SessionID` | `string` | none | Send calls from one exit address, see [Sessions](#sessions) |

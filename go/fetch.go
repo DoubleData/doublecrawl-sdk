@@ -28,7 +28,7 @@ type FetchOptions struct {
 	// sorts the application headers (Authorization, X-*, ...) by name. The service keeps
 	// this order for application headers, places a browser's own headers where its
 	// fingerprint profile does, sends headers not listed after those listed, and ignores
-	// names not in Header.
+	// names not in Header. At most 64 names: the service refuses a longer list.
 	HeaderOrder []string
 	// Body is sent to the target as is; nil or empty sends none.
 	Body []byte
@@ -183,6 +183,9 @@ func validPort(p string) bool {
 	return err == nil && len(p) <= 5 && p[0] >= '0' && p[0] <= '9' && n >= 1 && n <= 65535
 }
 
+// maxHeaderOrder is the longest headerOrder the service accepts.
+const maxHeaderOrder = 64
+
 func buildRequest(target string, opts *FetchOptions) (*wireRequest, error) {
 	if !httpURL(target) {
 		return nil, validationError("url must be an absolute http or https URL, got %q", target)
@@ -202,6 +205,10 @@ func buildRequest(target string, opts *FetchOptions) (*wireRequest, error) {
 	}
 	if headers == nil {
 		headers = http.Header{}
+	}
+	// The service answers 400 to a headerOrder of more than 64 names.
+	if len(opts.HeaderOrder) > maxHeaderOrder {
+		return nil, validationError("HeaderOrder supports at most %d names, got %d", maxHeaderOrder, len(opts.HeaderOrder))
 	}
 	seen := make(map[string]bool, len(opts.HeaderOrder))
 	for _, name := range opts.HeaderOrder {
