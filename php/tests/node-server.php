@@ -14,7 +14,9 @@ declare(strict_types=1);
  * send the SNI name api.test, and CERT to the others.
  */
 
-[, $mode, $host, $cert, $sniCert] = $argv + [1 => 'http', 2 => '127.0.0.1', 3 => '', 4 => ''];
+/** @var list<string> $args */
+$args = $_SERVER['argv'];
+[, $mode, $host, $cert, $sniCert] = $args + [1 => 'http', 2 => '127.0.0.1', 3 => '', 4 => ''];
 // A server's verify_peer would ask the client for a certificate.
 $ssl = ['local_cert' => $cert, 'verify_peer' => false];
 if ($sniCert !== '') {
