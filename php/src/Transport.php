@@ -31,13 +31,28 @@ final class Transport
     private const CURLE_OPERATION_TIMEDOUT = 28;
     /** curl's errors for a certificate it rejected or could not check: a setup error, never sent again. */
     private const CURLE_CERTIFICATE = [51, 58, 60, 77, 83, 90, 91];
+    /**
+     * Seconds a connection may idle and still be reused (curl's CURLOPT_MAXAGE_CONN), well under the router's
+     * 2-minute idle timeout, so a reused connection is rarely one the router is closing. Node's SDK uses 4 s too.
+     */
+    private const MAX_IDLE = 4;
 
     /** Whether the client sends through curl, so a request can carry CURLOPT_CONNECT_TO. */
     private readonly bool $viaCurl;
 
+    /**
+     * Whether curl may reuse connections: only where CURLOPT_PREREQFUNCTION exists (PHP 8.4, libcurl 7.80),
+     * which stops curl from sending a request a second time on its own.
+     */
+    private readonly bool $keepAlive;
+
+    /** @var array<string, Client> one client, so one set of curl handles and connections, per base and node */
+    private array $nodeClients = [];
+
     public function __construct(private readonly ClientInterface $http)
     {
         $this->viaCurl = self::viaCurl($http);
+        $this->keepAlive = extension_loaded('curl') && defined('CURLOPT_PREREQFUNCTION');
     }
 
     /**
@@ -69,19 +84,25 @@ final class Transport
         if ($connectLimited) {
             $options['connect_timeout'] = $connectTimeout;
         }
+        $http = $this->http;
         if (extension_loaded('curl')) {
-            // libcurl silently re-sends a request whose reused connection died before answering; a fresh connection per request, never pooled, rules that out.
-            $options['curl'] = [CURLOPT_FRESH_CONNECT => true, CURLOPT_FORBID_REUSE => true];
+            // libcurl silently re-sends a request whose reused connection closed before any answer. Without the
+            // callback that stops it, a fresh connection per request, never pooled, rules that out.
+            $options['curl'] = $this->keepAlive ? self::reuse() : [CURLOPT_FRESH_CONNECT => true, CURLOPT_FORBID_REUSE => true];
             if ($ip !== null) {
                 $uri = $request->getUri();
-                $port = $uri->getPort() ?? ($uri->getScheme() === 'https' ? 443 : 80);
+                $port = self::port($uri);
                 // Only the address changes: SNI, the certificate check and Host stay on the URL's host.
                 $options['curl'][CURLOPT_CONNECT_TO] = [sprintf('%s:%d:%s:%d', $uri->getHost(), $port, $ip, $port)];
+                // curl matches cached connections by host name, not by CONNECT_TO target: each node gets its own.
+                if ($this->keepAlive && $this->viaCurl) {
+                    $http = $this->nodeClient($uri, $ip);
+                }
             }
         }
 
         try {
-            return $this->http->send($request->withHeader('User-Agent', self::USER_AGENT), $options);
+            return $http->send($request->withHeader('User-Agent', self::USER_AGENT), $options);
         } catch (GuzzleException $e) {
             $connectTimedOut = $connectLimited && self::errno($e) === self::CURLE_OPERATION_TIMEDOUT && !self::connected($e);
             if (!$connectTimedOut && (self::now() >= $deadline || self::errno($e) === self::CURLE_OPERATION_TIMEDOUT)) {
@@ -175,6 +196,68 @@ final class Transport
     public static function sleep(float $seconds): void
     {
         usleep((int) round($seconds * 1e6));
+    }
+
+    /**
+     * curl options for a request that may reuse a connection: none idle longer than MAX_IDLE, and the request
+     * is never sent twice. curl calls the pre-request callback before each send of the request; a second call
+     * means it is about to send it again on a new connection after a reused one closed without answering, and
+     * the request may have reached the router, so the send stops there (curl error 42) instead.
+     *
+     * @return array<int, mixed>
+     */
+    private static function reuse(): array
+    {
+        $sends = 0;
+
+        $ok = self::curlConstant('CURL_PREREQFUNC_OK');
+        $abort = self::curlConstant('CURL_PREREQFUNC_ABORT');
+
+        return [
+            self::curlConstant('CURLOPT_MAXAGE_CONN') => self::MAX_IDLE,
+            self::curlConstant('CURLOPT_PREREQFUNCTION') => static function () use (&$sends, $ok, $abort): int {
+                return $sends++ === 0 ? $ok : $abort;
+            },
+        ];
+    }
+
+    /** The value of a curl constant that PHP 8.1, where the linters run, does not have. */
+    private static function curlConstant(string $name): int
+    {
+        $value = \constant($name);
+        \assert(is_int($value));
+
+        return $value;
+    }
+
+    /**
+     * The client for sends to node $ip at $uri's base (scheme, host, port): the caller's client with its own curl
+     * handler, so a connection is reused only for the base and node it was made for.
+     */
+    private function nodeClient(UriInterface $uri, string $ip): Client
+    {
+        $key = sprintf('%s://%s:%d|%s', strtolower($uri->getScheme()), strtolower($uri->getHost()), self::port($uri), $ip);
+        if (!isset($this->nodeClients[$key])) {
+            /** @var Client $http viaCurl holds only for a Client */
+            $http = $this->http;
+            /** @var array<string, mixed> $config */
+            $config = $http->getConfig();
+            $handler = $config['handler'];
+            if ($handler instanceof HandlerStack) {
+                $handler = clone $handler;
+                $handler->setHandler(new CurlHandler());
+            } else {
+                $handler = new CurlHandler();
+            }
+            $this->nodeClients[$key] = new Client(['handler' => $handler] + $config);
+        }
+
+        return $this->nodeClients[$key];
+    }
+
+    private static function port(UriInterface $uri): int
+    {
+        return $uri->getPort() ?? ($uri->getScheme() === 'https' ? 443 : 80);
     }
 
     private static function errno(GuzzleException $e): mixed

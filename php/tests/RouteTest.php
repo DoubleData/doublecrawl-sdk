@@ -465,8 +465,14 @@ final class RouteTest extends TestCase
         $client->fetch('https://example.com/');
 
         self::assertSame(['api.doublecrawl.com:443:10.0.0.1:443'], $this->option(0, 'curl', CURLOPT_CONNECT_TO));
-        self::assertTrue($this->option(0, 'curl', CURLOPT_FRESH_CONNECT));
-        self::assertTrue($this->option(0, 'curl', CURLOPT_FORBID_REUSE));
+        if (self::keepsAlive()) {
+            // 288 is CURLOPT_MAXAGE_CONN, which PHP 8.1, where the linters run, does not define.
+            self::assertSame(4, $this->option(0, 'curl', 288));
+            self::assertNull($this->option(0, 'curl', CURLOPT_FRESH_CONNECT));
+        } else {
+            self::assertTrue($this->option(0, 'curl', CURLOPT_FRESH_CONNECT));
+            self::assertTrue($this->option(0, 'curl', CURLOPT_FORBID_REUSE));
+        }
         self::assertSame(5.0, $this->option(0, 'connect_timeout'));
         self::assertSame('api.doublecrawl.com', $this->request(0)->getUri()->getHost());
     }
@@ -659,7 +665,7 @@ final class RouteTest extends TestCase
         yield 'IP base' => ['10.9.9.9', 'ip-10'];
     }
 
-    /** Each send reaches the node it was meant for, for both kinds of base URL. */
+    /** Each send reaches the node it was meant for, for both kinds of base URL, on that node's own connection. */
     #[DataProvider('bases')]
     #[RequiresPhpExtension('curl')]
     public function testEachSendReachesItsNode(string $host, string $certificate): void
@@ -676,9 +682,68 @@ final class RouteTest extends TestCase
             $sessions[(new Selector(fn(): array => $nodes))->order("s{$i}")[0]] ??= "s{$i}";
         }
 
-        foreach ([...$sessions, ...$sessions] as $ip => $session) {
-            self::assertSame($ip, $client->fetch('https://example.com/', sessionId: $session)->header('X-Local'));
+        $connections = [];
+        foreach ([1, 2] as $round) {
+            foreach ($sessions as $ip => $session) {
+                $page = $client->fetch('https://example.com/', method: 'POST', sessionId: $session);
+                self::assertSame($ip, $page->header('X-Local'));
+                $connections[$ip][] = $page->header('X-Connection');
+            }
         }
+
+        [$a, $b] = array_values($connections);
+        if (self::keepsAlive()) {
+            self::assertSame([$a[0], $a[0]], $a, 'the second send to a node reuses its connection');
+            self::assertSame([$b[0], $b[0]], $b, 'the second send to a node reuses its connection');
+            self::assertNotSame($a[0], $b[0]);
+        } else {
+            self::assertCount(4, array_unique([...$a, ...$b]));
+        }
+    }
+
+    #[RequiresPhpExtension('curl')]
+    public function testIdleConnectionIsNotReusedAfterItsMaxAge(): void
+    {
+        $port = $this->server('http');
+        $transport = new Transport(new Client());
+        $send = fn(): string => $transport->send(new Request('POST', "http://api.test:{$port}/request"), Transport::now() + 10, 95.0, 5.0, '127.0.0.1')
+            ->getHeaderLine('X-Connection');
+
+        $first = $send();
+        self::assertSame(self::keepsAlive(), $send() === $first);
+        sleep(5);
+
+        self::assertNotSame($first, $send());
+    }
+
+    /** A reused connection that closes without answering fails the send; curl does not send it again. */
+    #[RequiresPhpExtension('curl')]
+    public function testFailureOnAReusedConnectionIsNotResent(): void
+    {
+        $port = $this->server('once');
+        $transport = new Transport(new Client());
+        $send = fn(): string => $transport->send(new Request('POST', "http://api.test:{$port}/request", [], '{}'), Transport::now() + 10, 95.0, 5.0, '127.0.0.1')
+            ->getHeaderLine('X-Requests');
+
+        self::assertSame('1', $send());
+        if (self::keepsAlive()) {
+            try {
+                $send();
+                self::fail('expected ApiConnectionException');
+            } catch (ApiConnectionException $e) {
+                self::assertSame('reset', Transport::failure($e), $e->getMessage());
+            }
+        } else {
+            self::assertSame('2', $send());
+        }
+
+        self::assertSame('3', $send(), 'the server read each request once');
+    }
+
+    /** Whether this PHP lets curl reuse connections (see Transport). */
+    private static function keepsAlive(): bool
+    {
+        return defined('CURLOPT_PREREQFUNCTION');
     }
 
     private function assertRejected(DoubleCrawl $client): void
