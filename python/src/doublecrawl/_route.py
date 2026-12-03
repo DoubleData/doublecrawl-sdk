@@ -1,4 +1,4 @@
-"""Sends a fetch over the router nodes: picks a node per send, fails over when a node was never
+"""Sends a fetch over the API servers: picks a node per send, fails over when a node was never
 reached, queues calls while none is usable, and refreshes the node set in the background. `Route`
 serves the sync client (one lock, a daemon thread per refresh), `AsyncRoute` the async one (an
 asyncio task per refresh); the decisions are shared."""
@@ -47,9 +47,9 @@ def failure_kind(exc: BaseException) -> Optional[Kind]:
     return None
 
 
-def unavailable(why: str, last: Optional[BaseException]) -> APIUnavailableError:
+def unavailable(host: str, why: str, last: Optional[BaseException]) -> APIUnavailableError:
     """`APIUnavailableError` whose cause is the last node's error, if any."""
-    error = APIUnavailableError(f"no router node was usable: {why}")
+    error = APIUnavailableError(f"could not connect to {host}: {why}; retry later")
     error.__cause__ = last
     return error
 
@@ -144,9 +144,9 @@ class _Core:
         now = self.now()
         until = min(now + QUEUE_WAIT, call.deadline - FETCH_TIMEOUT_FLOOR - FLOOR_MARGIN)
         if until <= now:
-            raise unavailable(_BELOW_FLOOR, last)
+            raise unavailable(self.host, _BELOW_FLOOR, last)
         if self.waiting >= QUEUE_MAX:
-            raise unavailable(f"{QUEUE_MAX} calls already wait for one", last)
+            raise unavailable(self.host, f"{QUEUE_MAX} calls already wait for one", last)
         self.waiting += 1
         return until
 
@@ -169,14 +169,14 @@ class _Core:
             probe = self.selector.probeable(call.session_id)
             if probe:
                 return probe
-        raise unavailable("none came back while the call waited", last)
+        raise unavailable(self.host, "none came back while the call waited", last)
 
     def below_floor(self, call: Call) -> bool:
         return call.deadline - self.now() < FETCH_TIMEOUT_FLOOR
 
 
 class Route(_Core):
-    """Router-node routing of a sync client. Safe to share between threads."""
+    """Routing over the API servers of a sync client. Safe to share between threads."""
 
     def __init__(
         self,
@@ -219,7 +219,7 @@ class Route(_Core):
             for ip in order:
                 with self._cond:
                     if not exempt and self.below_floor(call):
-                        raise unavailable(_BELOW_FLOOR, last)
+                        raise unavailable(self.host, _BELOW_FLOOR, last)
                 exempt = False
                 tried.append(ip)
                 try:
@@ -308,7 +308,7 @@ class Route(_Core):
 
 
 class AsyncRoute(_Core):
-    """Router-node routing of an async client, for one event loop at a time."""
+    """Routing over the API servers of an async client, for one event loop at a time."""
 
     def __init__(
         self,
@@ -344,7 +344,7 @@ class AsyncRoute(_Core):
             tried: list[str] = []
             for ip in order:
                 if not exempt and self.below_floor(call):
-                    raise unavailable(_BELOW_FLOOR, last)
+                    raise unavailable(self.host, _BELOW_FLOOR, last)
                 exempt = False
                 tried.append(ip)
                 try:

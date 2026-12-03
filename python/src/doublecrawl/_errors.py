@@ -35,7 +35,7 @@ class APITimeoutError(APIConnectionError):
 
 
 class APIUnavailableError(APIConnectionError):
-    """No router node was usable; `__cause__` is the last node's error, if any. Retried as that
+    """No API server was usable; `__cause__` is the last node's error, if any. Retried as that
     error would be, and as a refused connection when no node was tried."""
 
 
@@ -87,12 +87,16 @@ class APIError(DoubleCrawlError):
         self.retry_after_ms = retry_after_ms
 
     def __str__(self) -> str:
-        return f"{self.status} {self.code}: {self.message}"
+        details = f"status {self.status}, code {self.code}"
+        if self.request_id:
+            details += f", request id {self.request_id}"
+        return f"{self.message} ({details})"
 
     def __repr__(self) -> str:
         return (
             f"{type(self).__name__}(status={self.status}, code={self.code!r}, "
-            f"message={self.message!r}, request_id={self.request_id!r})"
+            f"message={self.message!r}, request_id={self.request_id!r}, "
+            f"retry_after_ms={self.retry_after_ms!r})"
         )
 
     def __reduce__(self) -> tuple[Any, ...]:

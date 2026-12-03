@@ -23,7 +23,7 @@ from ._errors import (
     ValidationError,
 )
 from ._models import Agent, Balance, Invoice, InvoicePage, Key, Lot, Usage, UsageItem, UsageTotals
-from ._page import Page
+from ._page import Outcome, Page, SessionState
 from ._version import __version__
 
 __all__ = [
@@ -48,12 +48,14 @@ __all__ = [
     "Key",
     "LimitReachedError",
     "Lot",
+    "Outcome",
     "OutcomeError",
     "Page",
     "PermissionDeniedError",
     "RateLimitError",
     "RefusedError",
     "ServerError",
+    "SessionState",
     "TargetUnreachedError",
     "Usage",
     "UsageItem",

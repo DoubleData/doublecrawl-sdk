@@ -78,7 +78,7 @@ class _BaseClient:
         self._base = httpx.URL(base_url)
 
     def _route_host(self, http: httpx.Client | httpx.AsyncClient, owned: bool) -> Optional[str]:
-        """The host to route over its router nodes, or None to send by hostname: routing needs
+        """The host to route over its API servers, or None to send by hostname: routing needs
         an https base with a DNS name, or a non-empty `nodes`, and no proxy, mount or other
         transport in `http`."""
         nodes, base = self._nodes, self._base
@@ -103,7 +103,7 @@ class _BaseClient:
         content: bytes,
         ip: Optional[str],
     ) -> httpx.Request:
-        """A request to `url`, sent to the router node `ip` when given: the URL holds the IP,
+        """A request to `url`, sent to the API server `ip` when given: the URL holds the IP,
         while `Host` and the TLS name and check stay the base's (for an IP base, its IP)."""
         if ip is None:
             return http.build_request(method, url, headers=headers, content=content)
@@ -200,7 +200,10 @@ def _key(given: Optional[str], env: str) -> Optional[str]:
 def _usable(key: Optional[str], name: str, option: str, env: str) -> str:
     """`key`, or `ConfigurationError` when it is missing or could not be sent in a header."""
     if key is None:
-        raise ConfigurationError(f"no {name}: pass {option}= or set {env}")
+        raise ConfigurationError(
+            f"no {name}: pass {option}= or set {env}"
+            " (create one at https://app.doublecrawl.com/keys)"
+        )
     if CONTROL.search(key):
         raise ConfigurationError(
             f"the {name} contains a control character; check {option}= or {env}"
@@ -319,8 +322,8 @@ class DoubleCrawl(_BaseClient):
         max_retries: How many times a failed `fetch`, or a rate-limited or unavailable
             Billing call, may be retried; 0 or more.
         http_client: An `httpx.Client` to send through; the caller keeps ownership of it.
-        nodes: IPv4 addresses of the router nodes `fetch` uses instead of finding them, also
-            over http; an empty list sends by hostname. See "Router nodes" in the README.
+        nodes: IPv4 addresses of the API servers `fetch` uses instead of finding them, also
+            over http; an empty list sends by hostname. See "Connections" in the README.
 
     An empty key counts as not given.
 
@@ -394,7 +397,7 @@ class DoubleCrawl(_BaseClient):
             ConfigurationError: No API key is set.
             APIError: The service answered with an error.
             APIConnectionError: The service could not be reached; `APIUnavailableError` when
-                no router node was usable.
+                no API server was usable.
         """
         req = self._prepare(
             url, method, headers, body, country, session_id, redirect, request_id, timeout
@@ -436,7 +439,7 @@ class DoubleCrawl(_BaseClient):
     def _send(
         self, req: Request, attempt: int, deadline: float, previous: Optional[BaseException]
     ) -> Answer:
-        """One send: over the router nodes when routing applies, else by hostname."""
+        """One send: over the API servers when routing applies, else by hostname."""
 
         def via(ip: Optional[str]) -> Answer:
             request = _http_request(self, self._http, req, attempt, ip)
@@ -564,7 +567,7 @@ class AsyncDoubleCrawl(_BaseClient):
             ConfigurationError: No API key is set.
             APIError: The service answered with an error.
             APIConnectionError: The service could not be reached; `APIUnavailableError` when
-                no router node was usable.
+                no API server was usable.
         """
         req = self._prepare(
             url, method, headers, body, country, session_id, redirect, request_id, timeout
@@ -606,7 +609,7 @@ class AsyncDoubleCrawl(_BaseClient):
     async def _send(
         self, req: Request, attempt: int, deadline: float, previous: Optional[BaseException]
     ) -> Answer:
-        """One send: over the router nodes when routing applies, else by hostname."""
+        """One send: over the API servers when routing applies, else by hostname."""
 
         async def via(ip: Optional[str]) -> Answer:
             request = _http_request(self, self._http, req, attempt, ip)
@@ -647,7 +650,7 @@ class AsyncDoubleCrawl(_BaseClient):
         return response.status_code, response.headers, body
 
     async def aclose(self) -> None:
-        """Stops a running refresh of the router nodes, and closes the HTTP client unless the
+        """Stops a running refresh of the API servers, and closes the HTTP client unless the
         caller passed it in."""
         if self._route is not None:
             await self._route.aclose()

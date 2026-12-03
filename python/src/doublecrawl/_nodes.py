@@ -1,4 +1,4 @@
-"""The router nodes behind the base host and their health: pure state, no I/O and no locking
+"""The API servers behind the base host and their health: pure state, no I/O and no locking
 (the route that owns them does both)."""
 
 from __future__ import annotations
@@ -22,8 +22,8 @@ BLACK_HOLE_WINDOW = 10.0
 MAX_NODES = 64
 """Most entries of a `/nodes` answer that are kept."""
 CONNECT_TIMEOUT = 5.0
-"""Bounds every connect and, separately, every TLS handshake, and the DNS lookup of the router
-nodes."""
+"""Bounds every connect and, separately, every TLS handshake, and the DNS lookup of the API
+servers."""
 
 _OCTET = "(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])"
 _IPV4 = re.compile(rf"{_OCTET}(\.{_OCTET}){{3}}")
@@ -45,7 +45,7 @@ def _no_constant(name: str) -> None:
 
 def read_nodes_answer(status: int, headers: httpx.Headers, body: bytes) -> NodesAnswer:
     """Reads a `/nodes` answer, untrusted input: `{"nodes":[{"ip":"…"}, …]}` with IPv4 entries
-    only, duplicates folded, at most 64; the router's own `404` is `not-served`; anything else
+    only, duplicates folded, at most 64; the service's own `404` is `not-served`; anything else
     None."""
     if status == 404 and headers.get("X-DD-Answered-By") == "double-router":
         return "not-served"
@@ -98,7 +98,7 @@ class NodeSet:
         served) or while the set is empty."""
         if self.last_refresh is None:
             return True
-        # A router without /nodes gains nothing from being asked faster.
+        # A service without /nodes gains nothing from being asked faster.
         fast = (urgent and not self.not_served) or not self.ips
         return now - self.last_refresh >= (URGENT_REFRESH if fast else STEADY_REFRESH)
 
@@ -121,7 +121,7 @@ def _fnv1a64(text: str) -> int:
 
 
 class Selector:
-    """Orders router nodes for a call (rendezvous hashing per session, else random) and tracks
+    """Orders API servers for a call (rendezvous hashing per session, else random) and tracks
     their health. Times are seconds of `now`."""
 
     def __init__(

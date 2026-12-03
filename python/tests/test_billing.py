@@ -184,7 +184,7 @@ def test_billing_unexpected_answer(call: Call) -> None:
 def test_billing_problem_without_json_names_status(call: Call) -> None:
     with pytest.raises(doublecrawl.ServerError) as err:
         call(Recorder(answer(502, [], b"<html>")), lambda c: c.billing.keys())
-    assert str(err.value) == "502 unknown: Bad Gateway"
+    assert str(err.value) == "Bad Gateway (status 502, code unknown)"
 
 
 def test_billing_gzip_answer_decoded(call: Call) -> None:

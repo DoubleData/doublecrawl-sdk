@@ -90,7 +90,7 @@ def build_request(
     payload: dict[str, Any] = {"url": url, "method": (method or "GET").upper(), "headers": grouped}
     if grouped:
         # The order the caller gave its headers in, kept by the service for application headers.
-        # The router takes at most 64 names (maxHeaderOrderEntries) and places unlisted ones after.
+        # The service accepts at most 64 names in headerOrder and places unlisted ones after.
         payload["headerOrder"] = list(grouped)[:64]
     if body is not None:
         raw = body.encode() if isinstance(body, str) else body
@@ -118,7 +118,7 @@ def parse_answer(status: int, headers: httpx.Headers, body: bytes) -> Page:
     if answered_by == "target":
         return _page(status, headers, body)
     if answered_by == "double-router":
-        raise _router_error(status, headers, body)
+        raise _service_error(status, headers, body)
     origin = "no X-DD-Answered-By" if answered_by is None else f"X-DD-Answered-By: {answered_by}"
     raise APIConnectionError(
         f"answer with status {status} did not come from DoubleCrawl ({origin})", status
@@ -131,7 +131,7 @@ def settle(
     """Turns one attempt into its page or error, and says whether to retry it at once.
 
     `method` is the target's: what is not known to be unanswered is retried only for GET and
-    HEAD. A rejected certificate is never retried. No usable router node is retried as its last
+    HEAD. A rejected certificate is never retried. No usable API server is retried as its last
     node's error would be, and as a refused connection when no node was tried. Whether time
     remains for a retry is the caller's to judge.
     """
@@ -318,7 +318,7 @@ def _decode(body: bytes, encoding: str) -> bytes | None:
     return None
 
 
-def _router_error(status: int, headers: httpx.Headers, body: bytes) -> APIError:
+def _service_error(status: int, headers: httpx.Headers, body: bytes) -> APIError:
     try:
         data = json.loads(body)
     except ValueError:

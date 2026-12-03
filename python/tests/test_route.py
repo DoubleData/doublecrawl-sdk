@@ -254,7 +254,10 @@ def test_s9_queue_full_fails_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
     while route.waiting == 0:
         time.sleep(0.001)
     started = time.monotonic()
-    with pytest.raises(APIUnavailableError, match="1 calls already wait") as err:
+    with pytest.raises(
+        APIUnavailableError,
+        match=r"^could not connect to api\.test: 1 calls already wait for one; retry later$",
+    ) as err:
         route.send(Call(None, time.monotonic() + FAR, True), Fake({A: [refused()]}))
     assert time.monotonic() - started < 0.4
     assert err.value.__cause__ is None
@@ -894,7 +897,7 @@ def _cert_rejected(err: BaseException) -> bool:
 
 
 def _unavailable(cause: Optional[BaseException]) -> APIUnavailableError:
-    return _route.unavailable("test", cause)
+    return _route.unavailable("api.doublecrawl.com", "test", cause)
 
 
 def _cert_error() -> httpx.ConnectError:

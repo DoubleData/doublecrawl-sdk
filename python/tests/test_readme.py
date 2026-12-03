@@ -57,7 +57,7 @@ def fake_service() -> Handler:
 
 
 def test_readme_has_samples() -> None:
-    assert len(SAMPLES) == 12
+    assert len(SAMPLES) == 13
     assert sum(len(SHOWN.findall(sample)) for sample in SAMPLES) == 4
 
 

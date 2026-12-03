@@ -574,8 +574,10 @@ def test_outcome_error_catches_both(fetch: Fetch) -> None:
 def test_api_error_repr() -> None:
     err = AuthenticationError("bad key", status=401, code="unauthorized", request_id="rid")
     assert repr(err) == (
-        "AuthenticationError(status=401, code='unauthorized', message='bad key', request_id='rid')"
+        "AuthenticationError(status=401, code='unauthorized', message='bad key', request_id='rid', "
+        "retry_after_ms=None)"
     )
+    assert str(err) == "bad key (status 401, code unauthorized, request id rid)"
 
 
 def test_unknown_answered_by_named(fetch: Fetch) -> None:

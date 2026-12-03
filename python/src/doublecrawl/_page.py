@@ -2,11 +2,18 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any, Literal, Optional, Union
 
 import httpx
 
 from ._errors import AbsentError, RefusedError
+
+Outcome = Union[Literal["delivered", "absent", "refused", "request_error", "unreached"], str]
+"""The service's verdict on a page. New values may appear: treat any other than `delivered`
+and `absent` as not delivered."""
+
+SessionState = Union[Literal["new", "continued", "rotated"], str]
+"""What the service did with a call's session."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -31,12 +38,12 @@ class Page:
     status: int
     headers: httpx.Headers = field(repr=False)
     body: bytes = field(repr=False)
-    outcome: str
+    outcome: Outcome
     request_id: Optional[str]
     final_url: Optional[str]
     redirects: Optional[int]
     session_id: Optional[str]
-    session_state: Optional[str]
+    session_state: Optional[SessionState]
     retry_after_ms: Optional[int]
 
     def text(self) -> str:
