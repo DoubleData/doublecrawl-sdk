@@ -1,7 +1,6 @@
 """Replays `contract/retry-advice.json` against the SDK's narrower auto-retry rule: a GET is sent
 again exactly when the advice is `now` for a reason other than a rotated session; a POST only
-after a refused connection or the router's untried-room mark. No usable router node is sent
-again as its last node's error, here a refused connection, where the advice says `later`."""
+after a refused connection or the router's untried-room mark."""
 
 from __future__ import annotations
 
@@ -19,8 +18,10 @@ from .conftest import CONTRACT, needs_contract
 
 needs_contract()
 ROWS: list[dict[str, Any]] = json.loads((CONTRACT / "retry-advice.json").read_text())["rows"]
+NO_NODE = "no router node usable"
 TARGET_PAGE = "differs from client: a target's answer is returned as a page, never retried"
 ALLOWLIST = {
+    NO_NODE: "differs from contract: nothing was written, retried at once",
     "the caller aborted": "cannot be expressed: the SDK takes no abort signal",
     "a refusal on the pin, session continued": TARGET_PAGE,
     "a relayed 429 on the pin, session continued": TARGET_PAGE,
@@ -83,7 +84,7 @@ def test_retry_advice_replay() -> None:
         # null advice: not double-crawl's answer, the caller's own rule applies; never "now".
         advice = row["advice"] or {"when": None, "why": None}
         get_expected = advice["when"] == "now" and advice["why"] != "session_rotated"
-        not_reached = row["input"].get("transport", {}).get("kind") in ("connect", "unavailable")
+        not_reached = row["input"].get("transport", {}).get("kind") in ("connect",)
         get_expected = get_expected or not_reached
         post_expected = not_reached or advice["why"] == "untried_room"
         for method, expected in (("GET", get_expected), ("POST", post_expected)):
@@ -91,3 +92,13 @@ def test_retry_advice_replay() -> None:
             if again != expected:
                 mismatches.append(f"{method} {row['name']}: retried={again}, expected {expected}")
     assert not mismatches, "\n".join(mismatches)
+
+
+def test_no_router_node_row_retried() -> None:
+    """The allowlisted row is still advised `later`; the SDK sends it again at once."""
+    row = next(row for row in ROWS if row["name"] == NO_NODE)
+    assert row["input"] == {"transport": {"kind": "unavailable"}}
+    assert row["advice"] == {"when": "later", "why": "unavailable"}
+    for method in ("GET", "POST"):
+        _, again = settle(method, attempt(row["input"]), 300)
+        assert again, method
