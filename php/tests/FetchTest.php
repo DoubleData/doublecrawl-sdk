@@ -131,7 +131,7 @@ final class FetchTest extends TestCase
             (string) $this->request(0)->getBody(),
         );
         self::assertSame(
-            '{"url":"https://example.com/a","method":"POST","headers":{"Accept":["text/html"]},'
+            '{"url":"https://example.com/a","method":"POST","headers":{"Accept":["text/html"]},"headerOrder":["Accept"],'
             . '"body":"' . base64_encode('héllo') . '","country":"de","redirect":"manual"}',
             (string) $this->request(1)->getBody(),
         );
@@ -180,6 +180,24 @@ final class FetchTest extends TestCase
             ['Accept' => ['text/html', 'application/json'], 'Cookie' => ['a=1', 'b=2']],
             $this->sentPayload()['headers'],
         );
+    }
+
+    public function testHeaderOrderSentAsGiven(): void
+    {
+        $this->client([self::target()])->fetch('https://example.com/', headers: [
+            'X-Zeta' => 'z',
+            'Cookie' => ['a=1', 'b=2'],
+            'Accept' => 'text/html',
+        ]);
+
+        self::assertSame(['X-Zeta', 'Cookie', 'Accept'], $this->sentPayload()['headerOrder']);
+    }
+
+    public function testNoHeaderOrderWithoutHeaders(): void
+    {
+        $this->client([self::target()])->fetch('https://example.com/');
+
+        self::assertArrayNotHasKey('headerOrder', $this->sentPayload());
     }
 
     public function testListHeaderValuesSentAsList(): void

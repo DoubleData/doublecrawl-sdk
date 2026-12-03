@@ -105,7 +105,7 @@ final class DoubleCrawl
      *
      * @param string $url absolute http or https URL of the page
      * @param string $method HTTP method for the target, sent upper-cased
-     * @param array<string, string|array<string>> $headers headers for the target; a list sends every value in order
+     * @param array<string, string|array<string>> $headers headers for the target; a list sends every value in order, and the order of the names is sent too
      * @param ?string $body request body bytes for the target
      * @param ?string $country two-letter country to fetch from; sent, takes effect when the service honours it
      * @param ?string $sessionId sends requests with the same id from one exit address
@@ -231,6 +231,10 @@ final class DoubleCrawl
         $sent = array_map(fn(string|array $value): array => is_array($value) ? array_values($value) : [$value], $headers);
 
         $payload = ['url' => $url, 'method' => strtoupper($method), 'headers' => (object) $sent];
+        if ($sent !== []) {
+            // The order the caller gave its headers in, kept by the service for application headers.
+            $payload['headerOrder'] = array_keys($sent);
+        }
         if ($body !== null) {
             $payload['body'] = base64_encode($body);
         }
