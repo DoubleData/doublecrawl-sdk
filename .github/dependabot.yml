@@ -1,13 +1,24 @@
+# The SDKs are libraries: their manifests hold the lowest versions they support, which CI tests.
+# Dependabot never raises them. npm and uv update only their lockfiles (dev and test tools);
+# composer and bundler have no lockfile, so they get no version updates. Security alerts still show.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /node
     schedule:
       interval: weekly
+    versioning-strategy: lockfile-only
+    groups:
+      node:
+        patterns: ["*"]
   - package-ecosystem: uv
     directory: /python
     schedule:
       interval: weekly
+    versioning-strategy: lockfile-only
+    groups:
+      python:
+        patterns: ["*"]
   - package-ecosystem: gomod
     directory: /go
     schedule:
@@ -16,25 +27,48 @@ updates:
     directory: /php
     schedule:
       interval: weekly
+    versioning-strategy: lockfile-only
   - package-ecosystem: bundler
     directory: /ruby
     schedule:
       interval: weekly
+    versioning-strategy: lockfile-only
+  # Gradle has no lockfile-only. okhttp and jackson are the floors users get; majors of the rest
+  # need a newer Java than the JDK 11 floor (JUnit 6 needs 17) or change the build.
   - package-ecosystem: gradle
     directory: /java
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: com.squareup.okhttp3:*
+      - dependency-name: com.fasterxml.jackson*
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      java:
+        patterns: ["*"]
   - package-ecosystem: gradle
     directory: /examples/java
     schedule:
       interval: weekly
     ignore:
       - dependency-name: com.doublecrawl:doublecrawl
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      examples-java:
+        patterns: ["*"]
   - package-ecosystem: composer
     directory: /examples/php
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
