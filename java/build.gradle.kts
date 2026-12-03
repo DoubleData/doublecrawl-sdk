@@ -1,6 +1,6 @@
 plugins {
     `java-library`
-    id("com.vanniktech.maven.publish") version "0.34.0"
+    id("com.vanniktech.maven.publish") version "0.37.0"
     id("com.diffplug.spotless") version "6.25.0"
 }
 
@@ -12,14 +12,14 @@ repositories {
 }
 
 dependencies {
-    api("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.fasterxml.jackson.core:jackson-databind:2.17.2")
-    implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.17.2")
+    api("com.squareup.okhttp3:okhttp:4.12.1")
+    implementation("com.fasterxml.jackson.core:jackson-databind:2.23.0")
+    implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.23.0")
 
-    testImplementation(platform("org.junit:junit-bom:5.10.3"))
+    testImplementation(platform("org.junit:junit-bom:5.14.5"))
     testImplementation("org.junit.jupiter:junit-jupiter")
-    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
-    testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.1")
+    testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.1")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
@@ -37,11 +37,11 @@ tasks.withType<Test>().configureEach {
 if (providers.gradleProperty("dependencyFloor").isPresent) {
     configurations.testRuntimeClasspath {
         resolutionStrategy.force(
-            "com.fasterxml.jackson.core:jackson-core:2.13.5",
-            "com.fasterxml.jackson.core:jackson-annotations:2.13.5",
-            "com.fasterxml.jackson.core:jackson-databind:2.13.5",
-            "com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.13.5",
-            "com.squareup.okhttp3:okhttp:4.12.0",
+            "com.fasterxml.jackson.core:jackson-core:2.23.0",
+            "com.fasterxml.jackson.core:jackson-annotations:2.23",
+            "com.fasterxml.jackson.core:jackson-databind:2.23.0",
+            "com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.23.0",
+            "com.squareup.okhttp3:okhttp:4.12.1",
         )
     }
 }
