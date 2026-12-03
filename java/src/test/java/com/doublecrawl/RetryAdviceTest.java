@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.doublecrawl.errors.ApiConnectionException;
 import com.doublecrawl.errors.ApiException;
 import com.doublecrawl.errors.ApiTimeoutException;
+import com.doublecrawl.errors.ApiUnavailableException;
 import com.doublecrawl.errors.DoubleCrawlException;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
@@ -28,7 +29,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Replays {@code contract/retry-advice.json} against the fetch retry rule, which is narrower than
  * the advice: a GET is sent again exactly for the {@code now} rows other than a rotated session; a
- * POST only after a refused connection or the untried-room 502.
+ * POST only after a refused connection or the untried-room 502. No usable router node is sent again
+ * as its last node's error, here a refused connection, where the advice says {@code later}.
  */
 class RetryAdviceTest {
     private static final String REFUSED_ON_PIN =
@@ -37,8 +39,6 @@ class RetryAdviceTest {
     /** Rows this SDK cannot express or answers differently, with why. */
     private static final Map<String, String> ALLOWLIST =
             Map.of(
-                    "no router node usable",
-                    "cannot be expressed: the SDK talks to one base URL, no node pool",
                     "the caller aborted",
                     "cannot be expressed: Java has no abort signal; an interrupted thread fails"
                             + " the wait before any retry",
@@ -64,12 +64,15 @@ class RetryAdviceTest {
             }
             JsonNode input = row.get("input");
             JsonNode advice = row.get("advice");
+            String kind = input.at("/transport/kind").asText();
+            boolean notReached = "connect".equals(kind) || "unavailable".equals(kind);
             boolean now =
-                    !advice.isNull()
-                            && "now".equals(advice.get("when").asText())
-                            && !"session_rotated".equals(advice.get("why").asText());
+                    notReached
+                            || !advice.isNull()
+                                    && "now".equals(advice.get("when").asText())
+                                    && !"session_rotated".equals(advice.get("why").asText());
             boolean postNow =
-                    "connect".equals(input.at("/transport/kind").asText())
+                    notReached
                             || (!advice.isNull()
                                     && "untried_room".equals(advice.get("why").asText()));
             DoubleCrawlException failure = failure(input);
@@ -97,6 +100,8 @@ class RetryAdviceTest {
                     return new ApiConnectionException("x", new SocketException("reset"));
                 case "timeout":
                     return new ApiTimeoutException("x", new SocketTimeoutException());
+                case "unavailable":
+                    return unavailable();
                 case "not-api":
                     return read(transport.get("status").asInt(), headers, new byte[0]);
                 default:
@@ -120,6 +125,28 @@ class RetryAdviceTest {
         JsonNode target = input.get("target");
         addAll(headers, target.get("headers"));
         return read(target.get("status").asInt(), headers, new byte[0]);
+    }
+
+    /** The one node refuses; with only the 90 s floor left the call does not queue. */
+    private static DoubleCrawlException unavailable() {
+        Route route = new Route("api.test", List.of("192.0.2.1"), ip -> null, host -> List.of());
+        try {
+            route.send(
+                    null,
+                    Route.now() + 90_000,
+                    true,
+                    null,
+                    ip -> {
+                        throw new Route.Failure(
+                                Route.Kind.CONNECT,
+                                new ApiConnectionException("x", new ConnectException("refused")));
+                    });
+        } catch (ApiUnavailableException e) {
+            return e;
+        } catch (Route.Failure e) {
+            throw new AssertionError(e);
+        }
+        throw new AssertionError("expected ApiUnavailableException");
     }
 
     private static void addAll(Headers.Builder headers, JsonNode pairs) {
