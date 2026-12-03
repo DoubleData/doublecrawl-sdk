@@ -8,9 +8,14 @@ import com.doublecrawl.errors.AuthenticationException;
 import com.doublecrawl.errors.ValidationException;
 import com.doublecrawl.model.Balance;
 import com.doublecrawl.model.Lot;
+import java.net.Inet4Address;
+import java.net.InetAddress;
 import java.security.SecureRandom;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -34,6 +39,8 @@ public final class Check {
         checks.put("missing page is absent", Check::missingPage);
         checks.put("session is kept", Check::session);
         checks.put("country is accepted", Check::country);
+        checks.put("router nodes: an unreachable node is passed over", Check::unreachableNode);
+        checks.put("router nodes off", Check::nodesOff);
         checks.put("local validation", Check::validation);
         checks.put("invalid api key", Check::invalidApiKey);
         checks.put("billing", Check::billing);
@@ -84,6 +91,35 @@ public final class Check {
         Map<String, Object> headers = (Map<String, Object>) echo.get("headers");
         Object marker = headers.get("X-Sdk-Check");
         check("yes".equals(marker), "X-Sdk-Check " + marker);
+    }
+
+    private static void unreachableNode() throws Exception {
+        // 192.0.2.1 is a documentation address that never answers; 100 s leaves room to move on
+        // after its 5 s.
+        List<String> nodes = new ArrayList<>(List.of("192.0.2.1"));
+        for (InetAddress address : InetAddress.getAllByName("api.doublecrawl.com")) {
+            if (address instanceof Inet4Address) {
+                nodes.add(address.getHostAddress());
+            }
+        }
+        try (DoubleCrawl client =
+                DoubleCrawl.builder().nodes(nodes).timeout(Duration.ofSeconds(100)).build()) {
+            for (String sessionId : Arrays.asList(null, SID + "-nodes")) {
+                FetchRequest.Builder request = FetchRequest.builder("https://example.com/");
+                if (sessionId != null) {
+                    request.sessionId(sessionId);
+                }
+                Page page = client.fetch(request.build());
+                check(page.outcome() == Outcome.DELIVERED, "outcome " + page.outcomeValue());
+            }
+        }
+    }
+
+    private static void nodesOff() {
+        try (DoubleCrawl client = DoubleCrawl.builder().nodes(List.of()).build()) {
+            Page page = client.fetch("https://example.com/");
+            check(page.outcome() == Outcome.DELIVERED, "outcome " + page.outcomeValue());
+        }
     }
 
     private static void missingPage() {

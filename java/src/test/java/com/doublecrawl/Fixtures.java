@@ -24,6 +24,10 @@ final class Fixtures {
         return read(CONTRACT + "/fixtures.json").get("cases");
     }
 
+    static JsonNode nodes() {
+        return read(CONTRACT + "/nodes.json");
+    }
+
     static JsonNode fetchCase(String name) {
         for (JsonNode c : cases()) {
             if (name.equals(c.get("name").asText())) {

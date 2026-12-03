@@ -2,11 +2,14 @@ package com.doublecrawl;
 
 import com.doublecrawl.errors.ApiConnectionException;
 import com.doublecrawl.errors.ApiTimeoutException;
+import com.doublecrawl.errors.ApiUnavailableException;
 import com.doublecrawl.errors.DoubleCrawlException;
 import com.doublecrawl.errors.ServerException;
 import com.doublecrawl.errors.TargetUnreachedException;
 import java.net.ConnectException;
+import java.security.cert.CertificateException;
 import java.util.concurrent.ThreadLocalRandom;
+import javax.net.ssl.SSLPeerUnverifiedException;
 
 /** Which failed calls are sent again, and the waiting in between. */
 final class Retries {
@@ -42,12 +45,19 @@ final class Retries {
     /**
      * Whether a fetch that failed with {@code failure} may be sent again now. Only failures where
      * the target was not reached qualify; a non-idempotent method is resent only when the service
-     * certainly did not act on it.
+     * certainly did not act on it. A rejected certificate is a setup error, never retried. No
+     * usable router node is retried as its last node's error would be, and as a refused connection
+     * when no node was tried.
      */
     static boolean retryable(DoubleCrawlException failure, String method) {
         boolean idempotent = "GET".equals(method) || "HEAD".equals(method);
         if (failure instanceof Now) {
             return true;
+        }
+        if (failure instanceof ApiUnavailableException) {
+            Throwable last = failure.getCause();
+            return !(last instanceof DoubleCrawlException)
+                    || retryable((DoubleCrawlException) last, method);
         }
         if (failure instanceof ServerException) {
             ServerException e = (ServerException) failure;
@@ -57,12 +67,24 @@ final class Retries {
                 || !(failure instanceof ApiConnectionException)) {
             return false;
         }
+        if (certificateRejected(failure)) {
+            return false;
+        }
         if (failure.getCause() instanceof ConnectException) {
             return true;
         }
         ApiConnectionException e = (ApiConnectionException) failure;
         boolean noAnswer = e.status().isEmpty();
         return idempotent && (noAnswer || e.status().getAsInt() >= 500);
+    }
+
+    private static boolean certificateRejected(Throwable failure) {
+        for (Throwable t = failure.getCause(); t != null; t = t.getCause()) {
+            if (t instanceof SSLPeerUnverifiedException || t instanceof CertificateException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

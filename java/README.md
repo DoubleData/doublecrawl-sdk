@@ -43,6 +43,7 @@ exceptions, built on OkHttp and Jackson.
 - [Retries](#retries)
 - [Timeouts](#timeouts)
 - [Sessions](#sessions)
+- [Router nodes](#router-nodes)
 - [Billing](#billing)
 - [License](#license)
 
@@ -158,16 +159,19 @@ try (DoubleCrawl client =
 | `billingTimeout(Duration)` | | 30 seconds | Timeout of a whole billing call, retries included; positive, at most 24 hours |
 | `maxRetries(int)` | | `1` | How many times a failed call may be retried |
 | `httpClient(OkHttpClient)` | | a new client | OkHttp client to share a connection pool, dispatcher and interceptors with |
+| `nodes(List<String>)` | | discovered | Fixed [router nodes](#router-nodes) for `fetch`; an empty list sends by hostname |
 
 A key set on the builder wins over its environment variable; an empty or blank key counts as not set, and
 surrounding whitespace is trimmed. A missing key is not an error when you build the client: the first call that
 needs it throws `ConfigurationException`, so a fetch-only program needs no billing key. An invalid option makes
 `build()` throw `ConfigurationException`: a `timeout` under 90 seconds, a `billingTimeout` that is not positive,
 either timeout over 24 hours, a negative `maxRetries`, a base URL that fails the URL check below, has a query or
-fragment, or that OkHttp cannot use, or a key containing characters a header cannot carry.
+fragment, or that OkHttp cannot use, a key containing characters a header cannot carry, or `nodes` with an entry
+that is not an IPv4 address such as `"192.0.2.1"`.
 
 When you pass your own `OkHttpClient`, the SDK builds on it, turns off its redirects, connection retries and read
-timeout for its own calls, and leaves it open when the `DoubleCrawl` client is closed:
+timeout for its own calls, gives `fetch` a 5-second connect timeout, and leaves it open when the `DoubleCrawl`
+client is closed. Its `Dns` finds the router nodes; with a proxy on it, `fetch` goes by hostname:
 
 ```java
 OkHttpClient http = new OkHttpClient();
@@ -265,6 +269,7 @@ Every exception the SDK throws is unchecked and extends `com.doublecrawl.errors.
 | `ConfigurationException` | A key is missing, or a client option is invalid |
 | `ApiConnectionException` | The service could not be reached, something other than the service answered (`status()` is set then), or the Billing API answered with a body the SDK cannot read |
 | `ApiTimeoutException` | The call's own timeout passed (extends `ApiConnectionException`) |
+| `ApiUnavailableException` | No router node was usable; `getCause()` is the last node's error, if any (extends `ApiConnectionException`) |
 | `AbsentException`, `RefusedException` | Thrown by `page.raiseForOutcome()`; `page()` is the page |
 | `ApiException` | The service answered with an error. Base of the classes below |
 | `BadRequestException` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried |
@@ -305,8 +310,12 @@ The SDK retries a failed call at most `maxRetries` times (default `1`), only in 
 after the wait, and only on:
 
 - a refused connection, for any method;
-- a connection that broke off or gave no answer, a 5xx from something other than the service, or a
-  `500 internal_error`, for `GET` and `HEAD` only;
+- no usable router node (`ApiUnavailableException`), as its last node's error would be, and for any method
+  when no node was tried;
+- a connection that broke off, gave no answer or was not made within 5 seconds, a 5xx from something other
+  than the service, or a `500 internal_error`, for `GET` and `HEAD` only.
+
+A rejected TLS certificate is never retried.
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
 
 With the default 95-second timeout, a retry fits only when the first attempt failed within about 4 seconds;
@@ -331,8 +340,9 @@ Set `maxRetries(0)` to turn retries off.
 - **`billingTimeout`** (default 30 seconds) is for `billing()` calls. It is set on the builder only and can be
   any positive duration. `timeout` never changes it.
 
-A call that runs out of its own time throws `ApiTimeoutException`. A connection that fails earlier, for example
-when OkHttp's connect timeout passes, is an `ApiConnectionException` and is retried under the rules above.
+A call that runs out of its own time throws `ApiTimeoutException`. Within that time, a `fetch` connect, TLS
+handshake included, has at most 5 seconds. A connection that fails earlier, for example when those 5 seconds
+pass, is an `ApiConnectionException` and is retried under the rules above.
 
 ```java
 Page page =
@@ -363,6 +373,47 @@ System.out.println(
 when the session moved to a new exit address: drop cookies and tokens tied to the old address, and sign in again
 if the site needs it. DoubleCrawl does not store cookies; send them in the headers of each call. Send a session's
 first call alone and wait for its answer; later calls can run in parallel. A session expires after 60 to 900 seconds idle, or 60 minutes after it began; the next call then reports `new`.
+
+## Router nodes
+
+The fetch API runs on several router nodes behind `api.doublecrawl.com`. `fetch` connects to them by address
+itself, instead of leaving the choice to the system's resolver:
+
+- **Finding them.** The first call reads the hostname's IPv4 addresses (A records) through the client's `Dns`,
+  waiting at most 5 seconds; after that the SDK asks a node for the current list every 30 seconds, every 5
+  seconds while a node is left out or a call waits. A call starts the refresh on a background daemon thread and
+  does not wait for it. An address leaves the list after three answers without it. While no address is known,
+  calls go by hostname.
+- **Sessions.** Calls with the same session id go to the same node while it is usable; calls without one are
+  spread at random. A session also works on another node, so a move is not an error; the same node only lets the
+  service reuse what it holds for the session.
+- **Failures.** A node whose connection is refused, not made within 5 seconds (TLS handshake included), or fails
+  the TLS handshake is left out for 5 seconds, then 10, 20 and 60 while it keeps failing, and the call moves on
+  to the next node with the same request id: the first node never saw it. A connection that drops after the
+  request was sent, or a call that runs out of time, is not moved to another node, because the node may have
+  acted on it; it goes through the [retry rules](#retries). A move needs at least 90 seconds of the call's
+  timeout left: after a connect that took the full 5 seconds, the default 95-second timeout leaves less, and the
+  call throws `ApiUnavailableException`; a `timeout` of 100 seconds leaves room to move on.
+- **No usable node.** The call waits for one, at most 10 seconds and never so long that less than 90 seconds of
+  its timeout would be left (with the default 95-second timeout, about 5 seconds), then throws
+  `ApiUnavailableException`, whose `getCause()` is the last node's error.
+
+The certificate is always checked against the base URL's host, and `Host` is that host. The list of nodes, their
+health and the waiting calls belong to one client: create one client and share it between threads.
+
+Routing applies when `baseUrl` is `https` with a hostname (not an IP address or `localhost`). Calls go by
+hostname instead when the OkHttp client sends the base URL through a proxy: its `proxy(..)`, or a proxy its
+`proxySelector(..)` picks (by default the JVM's, which reads system properties such as `https.proxyHost` and
+`socksProxyHost`, not environment variables). The `nodes` option overrides the default:
+
+```java
+// Only these nodes, never refreshed; also with an http:// base URL.
+DoubleCrawl pinned = DoubleCrawl.builder().nodes(List.of("192.0.2.10", "192.0.2.11")).build();
+// By hostname, as without routing.
+DoubleCrawl plain = DoubleCrawl.builder().nodes(List.of()).build();
+```
+
+A proxy wins over `nodes`. Billing calls always go by hostname.
 
 ## Billing
 

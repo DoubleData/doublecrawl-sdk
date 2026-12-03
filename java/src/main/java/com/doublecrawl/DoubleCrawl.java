@@ -6,13 +6,17 @@ import com.doublecrawl.errors.TargetUnreachedException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.net.Inet4Address;
+import java.net.InetAddress;
 import java.security.SecureRandom;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
-import okhttp3.Call;
 import okhttp3.HttpUrl;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
@@ -41,13 +45,16 @@ public final class DoubleCrawl implements AutoCloseable {
     private final Duration timeout;
     private final int maxRetries;
     private final OkHttpClient http;
+    private final Wire wire;
+    final Route route;
     private final boolean ownsHttp;
     private final Billing billing;
     private volatile boolean closed;
 
     private DoubleCrawl(Builder b) {
         apiKey = key("apiKey", b.apiKey, b.env.apply("DOUBLECRAWL_API_KEY"));
-        requestUrl = baseUrl("baseUrl", b.baseUrl).newBuilder().addPathSegment("request").build();
+        HttpUrl base = baseUrl("baseUrl", b.baseUrl);
+        requestUrl = base.newBuilder().addPathSegment("request").build();
         HttpUrl billingUrl = baseUrl("billingBaseUrl", b.billingBaseUrl);
         timeout = b.timeout;
         maxRetries = b.maxRetries;
@@ -61,6 +68,8 @@ public final class DoubleCrawl implements AutoCloseable {
                         .followSslRedirects(false)
                         .retryOnConnectionFailure(false)
                         .build();
+        wire = new Wire(http, base);
+        route = route(base, b.nodes, apiKey, wire, http);
         String billingKey = key("billingKey", b.billingKey, b.env.apply("DOUBLECRAWL_BILLING_KEY"));
         billing =
                 new Billing(http, billingKey, billingUrl, b.billingTimeout, maxRetries, USER_AGENT);
@@ -102,6 +111,7 @@ public final class DoubleCrawl implements AutoCloseable {
      * @throws com.doublecrawl.errors.ConfigurationException when no API key is configured
      * @throws com.doublecrawl.errors.ApiException when the service answers with an error
      * @throws com.doublecrawl.errors.ApiConnectionException when the service cannot be reached
+     * @throws com.doublecrawl.errors.ApiUnavailableException when no router node was usable
      * @throws com.doublecrawl.errors.ApiTimeoutException when the call outlasts its timeout
      */
     public Page fetch(FetchRequest request) {
@@ -117,6 +127,7 @@ public final class DoubleCrawl implements AutoCloseable {
         Duration callTimeout = request.timeout().orElse(timeout);
         long deadline = System.nanoTime() + callTimeout.toNanos();
         byte[] json = request.toJson();
+        DoubleCrawlException previous = null;
         for (int attempt = 0; ; attempt++) {
             try {
                 return send(
@@ -124,8 +135,10 @@ public final class DoubleCrawl implements AutoCloseable {
                         request,
                         Retries.attemptId(requestId, attempt),
                         deadline,
-                        callTimeout);
+                        callTimeout,
+                        previous);
             } catch (DoubleCrawlException e) {
+                previous = Retries.unwrap(e);
                 long delayMs = Retries.fetchDelayMs();
                 long leftAfterDelay =
                         deadline - System.nanoTime() - TimeUnit.MILLISECONDS.toNanos(delayMs);
@@ -144,7 +157,8 @@ public final class DoubleCrawl implements AutoCloseable {
             FetchRequest request,
             String requestId,
             long deadline,
-            Duration callTimeout) {
+            Duration callTimeout,
+            DoubleCrawlException previous) {
         Request.Builder builder =
                 new Request.Builder()
                         .url(requestUrl)
@@ -156,18 +170,88 @@ public final class DoubleCrawl implements AutoCloseable {
                         .header("Accept-Encoding", "identity")
                         .post(oneShot(json));
         request.sessionId().ifPresent(id -> builder.header("X-DD-Session-Id", id));
-        Call call = http.newCall(builder.build());
-        call.timeout().timeout(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
-        try (Response response = call.execute()) {
-            try {
-                return Answers.read(response, requestId);
-            } catch (TargetUnreachedException e) {
-                Long advisedMs = Answers.parseLong(response.header("X-DD-Retry-After-Ms"));
-                throw advisedMs != null && advisedMs == 0 ? new Retries.Now(e) : e;
-            }
+        Request built = builder.build();
+        Route.Attempt<Response> attempt =
+                ip -> wire.exchange(ip, built, deadline, callTimeout, NodeSet.CONNECT_TIMEOUT_MS);
+        Response response;
+        try {
+            response =
+                    routes()
+                            ? route.send(
+                                    request.sessionId().orElse(null),
+                                    TimeUnit.NANOSECONDS.toMillis(deadline),
+                                    previous == null,
+                                    previous,
+                                    attempt)
+                            : attempt.send(null);
+        } catch (Route.Failure f) {
+            throw f.error();
+        }
+        try {
+            return Answers.read(response, requestId);
+        } catch (TargetUnreachedException e) {
+            Long advisedMs = Answers.parseLong(response.header("X-DD-Retry-After-Ms"));
+            throw advisedMs != null && advisedMs == 0 ? new Retries.Now(e) : e;
         } catch (IOException e) {
             throw Answers.transportError(e, "the service", deadline, callTimeout);
         }
+    }
+
+    /**
+     * @return whether fetches go over the router nodes now: routing applies and no proxy does
+     */
+    boolean routes() {
+        return route != null && !wire.proxied();
+    }
+
+    /**
+     * Router-node routing for {@code base}: over the given nodes when there are any; none for an
+     * empty list; else discovered when {@code base} is {@code https} with a DNS name.
+     */
+    private static Route route(
+            HttpUrl base, List<String> fixed, String apiKey, Wire wire, OkHttpClient http) {
+        String host = base.host();
+        if (fixed != null && fixed.isEmpty()) {
+            return null;
+        }
+        boolean ipLiteral = host.indexOf(':') >= 0 || NodeSet.isIpv4(host);
+        if (fixed == null && (!base.isHttps() || ipLiteral || host.equals("localhost"))) {
+            return null;
+        }
+        HttpUrl nodesUrl = base.newBuilder().addPathSegment("nodes").build();
+        Route.Ask ask =
+                ip -> {
+                    if (apiKey == null) {
+                        return null;
+                    }
+                    Request request =
+                            new Request.Builder()
+                                    .url(nodesUrl)
+                                    .header("Authorization", "Bearer " + apiKey)
+                                    .header("User-Agent", USER_AGENT)
+                                    .build();
+                    Duration timeout = Duration.ofMillis(NodeSet.NODES_TIMEOUT_MS);
+                    Response answer =
+                            wire.exchange(
+                                    ip,
+                                    request,
+                                    System.nanoTime() + timeout.toNanos(),
+                                    timeout,
+                                    NodeSet.NODES_CONNECT_TIMEOUT_MS);
+                    return NodeSet.read(answer.code(), answer.headers(), answer.body().bytes());
+                };
+        // The caller's DNS, if it set one on its client; IPv4 only.
+        Route.Lookup lookup =
+                name -> {
+                    LinkedHashSet<String> ips = new LinkedHashSet<>();
+                    for (InetAddress address : http.dns().lookup(name)) {
+                        if (address instanceof Inet4Address) {
+                            ips.add(address.getHostAddress());
+                        }
+                    }
+                    return new ArrayList<>(ips);
+                };
+        return new Route(host, fixed, ask, lookup);
     }
 
     /**
@@ -285,6 +369,7 @@ public final class DoubleCrawl implements AutoCloseable {
         private Duration billingTimeout = Duration.ofSeconds(30);
         private int maxRetries = 1;
         private OkHttpClient httpClient;
+        private List<String> nodes;
         private Function<String, String> env = System::getenv;
 
         private Builder() {}
@@ -361,14 +446,30 @@ public final class DoubleCrawl implements AutoCloseable {
         }
 
         /**
-         * Uses {@code httpClient}'s connection pool, dispatcher and interceptors. The SDK turns off
-         * its redirects, connection retries and read timeout, and does not close it.
+         * Uses {@code httpClient}'s connection pool, dispatcher, interceptors and DNS. The SDK
+         * turns off its redirects, connection retries and read timeout, sets a 5-second connect
+         * timeout (TLS handshake included) for fetches, and does not close it. With a proxy on it,
+         * fetches go by hostname instead of over the router nodes.
          *
          * @param httpClient the OkHttp client to build on
          * @return this builder
          */
         public Builder httpClient(OkHttpClient httpClient) {
             this.httpClient = httpClient;
+            return this;
+        }
+
+        /**
+         * Fixes the router nodes fetches go to, instead of discovering them; an empty list sends
+         * every fetch by the base URL's hostname. A non-empty list routes also with an {@code http}
+         * base URL. A proxy on the HTTP client wins: with one, fetches go by hostname.
+         *
+         * @param nodes IPv4 addresses such as {@code 192.0.2.1}; null (the default) discovers them
+         *     when the base URL is {@code https} with a hostname
+         * @return this builder
+         */
+        public Builder nodes(List<String> nodes) {
+            this.nodes = nodes;
             return this;
         }
 
@@ -381,8 +482,8 @@ public final class DoubleCrawl implements AutoCloseable {
          * @return the client
          * @throws ConfigurationException when an option is invalid: a timeout under 90 seconds, a
          *     billing timeout that is not positive, a negative {@code maxRetries}, a base URL that
-         *     is not an http or https URL with a host, or a key with characters a header cannot
-         *     carry
+         *     is not an http or https URL with a host, a key with characters a header cannot carry,
+         *     or {@code nodes} with an entry that is not an IPv4 address
          */
         public DoubleCrawl build() {
             if (timeout == null || timeout.compareTo(FetchRequest.MIN_TIMEOUT) < 0) {
@@ -399,6 +500,14 @@ public final class DoubleCrawl implements AutoCloseable {
             }
             if (maxRetries < 0) {
                 throw new ConfigurationException("maxRetries must not be negative");
+            }
+            if (nodes != null) {
+                for (String ip : nodes) {
+                    if (!NodeSet.isIpv4(ip)) {
+                        throw new ConfigurationException(
+                                "nodes must be a list of IPv4 addresses such as \"192.0.2.1\"");
+                    }
+                }
             }
             return new DoubleCrawl(this);
         }
