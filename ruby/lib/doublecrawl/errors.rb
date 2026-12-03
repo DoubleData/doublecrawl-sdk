@@ -31,7 +31,7 @@ module DoubleCrawl
   # The service did not answer within the timeout.
   class APITimeoutError < APIConnectionError; end
 
-  # No router node was usable; +cause+ is the last node's error, if any.
+  # No API server was usable; +cause+ is the last node's error, if any.
   class APIUnavailableError < APIConnectionError; end
 
   # Raised by {Page#raise_for_outcome} when the target said the resource is absent.
@@ -58,7 +58,7 @@ module DoubleCrawl
     end
   end
 
-  # The service answered with an error.
+  # The service answered with an error. Its message ends with the status, code and request id.
   class APIError < Error
     # @return [Integer] HTTP status
     attr_reader :status
@@ -75,7 +75,9 @@ module DoubleCrawl
     # @param request_id [String, nil] see {#request_id}
     # @param retry_after_ms [Integer, nil] see {#retry_after_ms}
     def initialize(message, status:, code:, request_id: nil, retry_after_ms: nil)
-      super(message)
+      details = "status #{status}, code #{code}"
+      details += ", request id #{request_id}" if request_id && !request_id.empty?
+      super("#{message} (#{details})")
       @status = status
       @code = code
       @request_id = request_id

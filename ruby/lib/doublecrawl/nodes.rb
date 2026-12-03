@@ -5,7 +5,7 @@ require "resolv"
 
 module DoubleCrawl
   # @api private
-  # The router nodes behind the base host: reading a +/nodes+ answer and DNS.
+  # The API servers behind the base host: reading a +/nodes+ answer and DNS.
   module Nodes
     module_function
 
@@ -14,7 +14,7 @@ module DoubleCrawl
     ABSENCES_BEFORE_DROP = 3
     # Most entries of a +/nodes+ answer that are kept.
     MAX_NODES = 64
-    # Seconds that bound every fetch connect (the TLS handshake included) and the DNS lookup of the router nodes.
+    # Seconds that bound every fetch connect (the TLS handshake included) and the DNS lookup of the API servers.
     CONNECT_TIMEOUT = 5
 
     OCTET = "(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])"
@@ -28,7 +28,7 @@ module DoubleCrawl
     # Reads a +/nodes+ answer, untrusted input: +{"nodes":[{"ip":"…"}, …]}+ with IPv4 entries only, duplicates
     # folded, at most 64.
     # @param headers [Hash{String => Array<String>}] lower-cased header name to values
-    # @return [Array<String>, :not_served, nil] the nodes; +:not_served+ for the router's own 404; nil for
+    # @return [Array<String>, :not_served, nil] the nodes; +:not_served+ for the service's own 404; nil for
     #   anything else
     def read_answer(status, headers, body)
       return :not_served if status == 404 && headers["x-dd-answered-by"]&.first == "double-router"
@@ -94,7 +94,7 @@ module DoubleCrawl
     def due?(urgent, now)
       return true if @last_refresh.nil?
 
-      # A router without /nodes gains nothing from being asked faster.
+      # A service without /nodes gains nothing from being asked faster.
       fast = (urgent && !@not_served) || @ips.empty?
       now - @last_refresh >= (fast ? Nodes::URGENT_REFRESH : Nodes::STEADY_REFRESH)
     end

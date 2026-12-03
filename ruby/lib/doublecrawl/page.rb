@@ -41,6 +41,18 @@ module DoubleCrawl
 
   # The target's answer, relayed by DoubleCrawl.
   class Page
+    # Values of {#outcome}. New ones may appear: treat any other than delivered and absent as not delivered.
+    OUTCOME_DELIVERED = "delivered"
+    OUTCOME_ABSENT = "absent"
+    OUTCOME_REFUSED = "refused"
+    OUTCOME_REQUEST_ERROR = "request_error"
+    OUTCOME_UNREACHED = "unreached"
+
+    # Values of {#session_state}.
+    SESSION_NEW = "new"
+    SESSION_CONTINUED = "continued"
+    SESSION_ROTATED = "rotated"
+
     # @return [Integer] the target's HTTP status
     attr_reader :status
     # @return [Headers] the answer's headers
@@ -92,8 +104,8 @@ module DoubleCrawl
     # @raise [AbsentError] when the outcome is +absent+
     # @raise [RefusedError] for any other outcome
     def raise_for_outcome
-      return self if outcome == "delivered"
-      raise AbsentError.new(self) if outcome == "absent"
+      return self if outcome == OUTCOME_DELIVERED
+      raise AbsentError.new(self) if outcome == OUTCOME_ABSENT
       raise RefusedError.new(self)
     end
 

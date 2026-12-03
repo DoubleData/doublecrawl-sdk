@@ -80,7 +80,10 @@ module DoubleCrawl
     end
 
     def get(path, query = {}, &parse)
-      raise ConfigurationError, "no billing key: pass billing_key: or set DOUBLECRAWL_BILLING_KEY" unless @key
+      unless @key
+        raise ConfigurationError,
+          "no billing key: pass billing_key: or set DOUBLECRAWL_BILLING_KEY (create one at https://app.doublecrawl.com/keys)"
+      end
 
       uri = URI("#{@base_url}/#{path}")
       uri.query = URI.encode_www_form(query) unless query.empty?

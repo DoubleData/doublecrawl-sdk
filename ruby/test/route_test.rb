@@ -154,7 +154,7 @@ class RouteTest < Minitest::Test
         fake = Fake.new
         error = assert_raises(DoubleCrawl::APIUnavailableError) { deliver(route, fake) }
         assert_operator clock - started, :<, 0.4
-        assert_match(/1 calls already wait/, error.message)
+        assert_equal "could not connect to api.test: 1 calls already wait for one; retry later", error.message
         assert_nil error.cause, "no node was tried"
         assert_empty fake.sent
         assert_equal "ok #{A}", waiter.value

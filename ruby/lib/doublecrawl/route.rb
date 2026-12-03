@@ -2,7 +2,7 @@
 
 module DoubleCrawl
   # @api private
-  # Sends a fetch over the router nodes: picks a node per send, fails over when a node was never reached, queues
+  # Sends a fetch over the API servers: picks a node per send, fails over when a node was never reached, queues
   # calls while none is usable, and refreshes the node set on a background thread. Safe to share between threads.
   class Route
     # The longest a call waits in the queue for a usable node.
@@ -144,7 +144,7 @@ module DoubleCrawl
     end
 
     def unavailable(why, last)
-      raise APIUnavailableError, "no router node was usable: #{why}", cause: last
+      raise APIUnavailableError, "could not connect to #{@host}: #{why}; retry later", cause: last
     end
 
     def below_floor

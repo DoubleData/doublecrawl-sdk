@@ -108,7 +108,7 @@ class BillingTest < Minitest::Test
     stub_billing("balance", fixture("problem-401"))
     error = assert_raises(DoubleCrawl::AuthenticationError) { billing.balance }
     assert_equal [401, "invalid_billing_key", nil, nil], [error.status, error.code, error.request_id, error.retry_after_ms]
-    assert_equal "Invalid Billing API key: Send Authorization: Bearer dcb_… with an active Billing API key.", error.message
+    assert_equal "Invalid Billing API key: Send Authorization: Bearer dcb_… with an active Billing API key. (status 401, code invalid_billing_key)", error.message
     [error.message, error.full_message, billing.inspect].each { |text| refute_includes text, BILLING_KEY }
 
     stub_billing("balance", fixture("problem-403"))
@@ -129,7 +129,7 @@ class BillingTest < Minitest::Test
 
     stub_billing("balance", {status: 500, body: '{"code":"internal_error","title":"Broken"}'}, fixture("balance"))
     error = assert_raises(DoubleCrawl::ServerError) { billing.balance }
-    assert_equal ["internal_error", "Broken"], [error.code, error.message]
+    assert_equal ["internal_error", "Broken (status 500, code internal_error)"], [error.code, error.message]
     assert_equal 1, @requests.size
   end
 

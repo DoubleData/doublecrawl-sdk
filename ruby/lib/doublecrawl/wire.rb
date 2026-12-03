@@ -88,8 +88,8 @@ module DoubleCrawl
     # Started Net::HTTP sessions, idle between requests, by node IP and base (scheme, host, port): a session is
     # reused only for the node and base it was opened to, and by one thread at a time.
     class Pool
-      # Seconds a session may idle and still be reused, well under the router's 2-minute idle timeout, so a
-      # reused session is rarely one the router is closing. Node's SDK uses 4 s too.
+      # Seconds a session may idle and still be reused, well under the server's idle timeout, so a reused
+      # session is rarely one the server is closing. Node's SDK uses 4 s too.
       IDLE_TIMEOUT = 4
       # Idle sessions kept per node and base; one more is closed.
       MAX_IDLE = 8
@@ -177,8 +177,8 @@ module DoubleCrawl
         url: url,
         method: method.to_s.upcase,
         headers: headers,
-        # The order the caller gave its headers in, kept by the service for application headers. The router
-        # rejects more than 64 names (maxHeaderOrderEntries); it places unlisted headers after the listed ones.
+        # The order the caller gave its headers in, kept by the service for application headers. The service
+        # accepts at most 64 names in headerOrder; it places unlisted headers after the listed ones.
         headerOrder: (headers.keys.first(64) unless headers.empty?),
         body: body && [(body.encoding == Encoding::BINARY) ? body : body.encode(Encoding::UTF_8)].pack("m0"),
         country: country&.downcase,

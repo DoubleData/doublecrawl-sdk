@@ -37,8 +37,8 @@ module DoubleCrawl
     #   with +X-DD-Retry-After-Ms: 0+. Never an answer whose +X-DD-Session-State+ is +rotated+. Any other failure
     #   carries +retry_after_ms+ instead. See {Billing} for its retries.
     # @param billing_timeout [Numeric] seconds a whole Billing call may take, retries included; above 0
-    # @param nodes [Array<String>, nil] IPv4 addresses of the router nodes +fetch+ uses instead of finding them;
-    #   +[]+ sends by hostname. See the README's "Router nodes"
+    # @param nodes [Array<String>, nil] IPv4 addresses of the API servers +fetch+ uses instead of finding them;
+    #   +[]+ sends by hostname. See the README's "Connections"
     # @raise [ConfigurationError] when an option is out of range or not of its type, a base URL is not an
     #   absolute http or https URL, a key holds whitespace or control characters, or +nodes+ is not an Array of
     #   IPv4 addresses
@@ -86,7 +86,10 @@ module DoubleCrawl
       headers ||= {}
       validate(url, method, headers, body, country, session_id, redirect, request_id, timeout)
       method = "GET" if method.empty?
-      raise ConfigurationError, "no API key: pass api_key: or set DOUBLECRAWL_API_KEY" unless @api_key
+      unless @api_key
+        raise ConfigurationError,
+          "no API key: pass api_key: or set DOUBLECRAWL_API_KEY (create one at https://app.doublecrawl.com/keys)"
+      end
 
       payload = payload(url, method, headers, body, country, redirect)
       deadline = deadline(timeout || @timeout)
@@ -225,7 +228,7 @@ module DoubleCrawl
     end
 
     # A refused connection, for any method; a broken one, or one not made in time, for GET and HEAD. No usable
-    # router node, as its last node's error would be, and as a refused connection when no node was tried. Never a
+    # API server, as its last node's error would be, and as a refused connection when no node was tried. Never a
     # call that ran out of time.
     def retry_connection?(error, idempotent)
       return false if error.is_a?(APITimeoutError)
@@ -257,7 +260,7 @@ module DoubleCrawl
       @route.deliver(call) { |ip| send_to.call(ip) }
     end
 
-    # Routing over the router nodes: for an https base URL with a hostname, or for the +nodes+ given; never with
+    # Routing over the API servers: for an https base URL with a hostname, or for the +nodes+ given; never with
     # +nodes: []+.
     # @return [Route, nil]
     def route(nodes)
@@ -285,7 +288,7 @@ module DoubleCrawl
       Net::HTTP.new(@request_uri.hostname, @request_uri.port).proxy?
     end
 
-    # Asks the router node at +ip+ for the current nodes.
+    # Asks the API server at +ip+ for the current nodes.
     # @return [Array<String>, :not_served, nil] see {Nodes.read_answer}
     def ask_nodes(ip)
       return unless @api_key
