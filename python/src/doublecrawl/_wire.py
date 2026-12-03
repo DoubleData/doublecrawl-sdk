@@ -85,7 +85,7 @@ def build_request(
         raise ValidationError(TIMEOUT_TOO_SHORT)
 
     grouped = _headers(headers)
-    payload: dict[str, Any] = {"url": url, "method": method.upper(), "headers": grouped}
+    payload: dict[str, Any] = {"url": url, "method": (method or "GET").upper(), "headers": grouped}
     if grouped:
         # The order the caller gave its headers in, kept by the service for application headers.
         # The router takes at most 64 names (maxHeaderOrderEntries) and places unlisted ones after.
