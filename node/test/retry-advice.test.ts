@@ -18,8 +18,11 @@ interface Row {
 
 const { rows }: { rows: Row[] } = hasContract ? readContract('retry-advice.json') : { rows: [] };
 
+const noNode = 'no router node usable';
+
 /** Rows this SDK cannot express or deliberately answers differently, with why. */
 const allowlist: Record<string, string> = {
+  [noNode]: 'differs from contract: nothing was written, retried at once',
   'a refusal on the pin, session continued': "differs from client: a target's answer is returned as a page, never retried",
   'a relayed 429 on the pin, session continued': "differs from client: a target's answer is returned as a page, never retried",
   'a confined request error, relayed as a refusal on the pin':
@@ -74,7 +77,6 @@ function attempt(wire: Parameters<typeof readAnswer>[0]): unknown {
 }
 
 describe.skipIf(!hasContract)('contract/retry-advice.json', () => {
-  // No usable router node is retried as its last node's error, here a refused connect, where the advice says later.
   it('every row: auto-retried on GET only when now and not a rotation, on POST only when not reached or untried room', async () => {
     const names = new Set(rows.map((r) => r.name));
     expect(Object.keys(allowlist).filter((n) => !names.has(n))).toEqual([]);
@@ -82,10 +84,9 @@ describe.skipIf(!hasContract)('contract/retry-advice.json', () => {
     for (const row of rows) {
       if (row.name in allowlist) continue;
       const err = await failure(row.input);
-      if (row.input.transport?.kind === 'unavailable') expect(err).toBeInstanceOf(APIUnavailableError);
       const get = err !== null && retryable(err, 'GET');
       const post = err !== null && retryable(err, 'POST');
-      const notReached = row.input.transport?.kind === 'connect' || row.input.transport?.kind === 'unavailable';
+      const notReached = row.input.transport?.kind === 'connect';
       const wantGet = (row.advice?.when === 'now' && row.advice.why !== 'session_rotated') || notReached;
       const wantPost = notReached || row.advice?.why === 'untried_room';
       if (get !== wantGet) mismatches.push(`${row.name}: GET retried ${get}, want ${wantGet}`);
@@ -93,5 +94,15 @@ describe.skipIf(!hasContract)('contract/retry-advice.json', () => {
     }
     expect(rows.length).toBeGreaterThan(0);
     expect(mismatches).toEqual([]);
+  });
+
+  it(`${noNode}: still advised later, retried at once on GET and POST`, async () => {
+    const row = rows.find((r) => r.name === noNode);
+    expect(row?.input).toEqual({ transport: { kind: 'unavailable' } });
+    expect(row?.advice).toEqual({ when: 'later', why: 'unavailable' });
+    const err = await failure(row!.input);
+    expect(err).toBeInstanceOf(APIUnavailableError);
+    expect(retryable(err, 'GET')).toBe(true);
+    expect(retryable(err, 'POST')).toBe(true);
   });
 });
