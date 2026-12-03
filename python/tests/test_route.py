@@ -223,6 +223,27 @@ def test_s8_all_failed_waits_until_a_backoff_ends(
     assert route.waiting == 0
 
 
+def test_queue_does_not_spin_on_nodes_this_pass_tried(
+    runner: Runner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A node this call failed that another call's success makes usable again does not send the
+    call round the nodes again at once: each pass waits for a backoff end."""
+    monkeypatch.setattr(_nodes, "BACKOFF", (0.05, 0.1))
+    route = runner.route([A, B])
+    fake = Fake({A: [refused()] * 3, B: [refused()] * 3})
+
+    def before(ip: Optional[str]) -> None:
+        # Another call's success on the node this pass tried before this one.
+        if len(fake.sent) > 1:
+            route.selector.succeeded(A if ip == B else B)
+
+    fake.before = before
+    started = time.monotonic()
+    assert runner.send(route, fake, "s").startswith("ok")
+    assert len(fake.sent) == 7
+    assert time.monotonic() - started >= 0.1
+
+
 def test_s9_queue_full_fails_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(_route, "QUEUE_MAX", 1)
     monkeypatch.setattr(_route, "QUEUE_WAIT", 0.5)

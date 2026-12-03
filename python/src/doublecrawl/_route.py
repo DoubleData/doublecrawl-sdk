@@ -150,6 +150,13 @@ class _Core:
         self.waiting += 1
         return until
 
+    def usable(self, tried: list[str], waited: bool) -> bool:
+        """Whether a node is usable; before any wait, only one that the call's last pass (`tried`)
+        did not try: a node it tried waits for a release even when another call's success made it
+        usable again, or the call would go round the nodes, opening connects, until its floor."""
+        usable = self.selector.order(None)
+        return bool(usable) if waited else any(ip not in tried for ip in usable)
+
     def wake_at(self, until: float) -> float:
         """When a waiter looks again: its end, or the earliest backoff end before it."""
         expiry = self.selector.next_expiry()
@@ -206,11 +213,15 @@ class Route(_Core):
         exempt = call.first_send
         last = call.previous
         while True:
+            with self._cond:
+                generation = self._generation
+            tried: list[str] = []
             for ip in order:
                 with self._cond:
                     if not exempt and self.below_floor(call):
                         raise unavailable(_BELOW_FLOOR, last)
                 exempt = False
+                tried.append(ip)
                 try:
                     out = attempt(ip)
                 except httpx.TransportError as exc:
@@ -226,23 +237,28 @@ class Route(_Core):
                 with self._cond:
                     self.selector.succeeded(ip)
                 return out
-            order = self._wait(call, last)
+            # A send after a wait is never the call's first: the floor applies.
+            exempt = False
+            order = self._wait(call, last, tried, generation)
 
-    def _wait(self, call: Call, last: Optional[BaseException]) -> list[str]:
-        """Waits for a backoff to end, the set to change or a node to answer `/nodes`, then
-        returns every node."""
+    def _wait(
+        self, call: Call, last: Optional[BaseException], tried: list[str], generation: int
+    ) -> list[str]:
+        """Waits for a backoff to end, the set to change or a node to answer `/nodes` since
+        `generation` (taken before the pass), then returns every node."""
         with self._cond:
             until = self.enter_queue(call, last)
-            generation = self._generation
+            waited = False
             try:
                 while True:
                     self._refresh()
-                    if self._generation != generation or self.selector.order(None):
+                    if self._generation != generation or self.usable(tried, waited):
                         return self.selector.all(call.session_id)
                     now = self.now()
                     if now >= until:
                         return self.after_wait(call, last)
                     self._cond.wait(self.wake_at(until) - now)
+                    waited = True
             finally:
                 self.waiting -= 1
 
@@ -325,10 +341,12 @@ class AsyncRoute(_Core):
         exempt = call.first_send
         last = call.previous
         while True:
+            tried: list[str] = []
             for ip in order:
                 if not exempt and self.below_floor(call):
                     raise unavailable(_BELOW_FLOOR, last)
                 exempt = False
+                tried.append(ip)
                 try:
                     out = await attempt(ip)
                 except httpx.TransportError as exc:
@@ -341,15 +359,18 @@ class AsyncRoute(_Core):
                     continue
                 self.selector.succeeded(ip)
                 return out
-            order = await self._wait(call, last)
+            # A send after a wait is never the call's first: the floor applies.
+            exempt = False
+            order = await self._wait(call, last, tried)
 
-    async def _wait(self, call: Call, last: Optional[BaseException]) -> list[str]:
+    async def _wait(self, call: Call, last: Optional[BaseException], tried: list[str]) -> list[str]:
         until = self.enter_queue(call, last)
         loop = asyncio.get_running_loop()
+        waited = False
         try:
             while True:
                 self._refresh()
-                if self.selector.order(None):
+                if self.usable(tried, waited):
                     return self.selector.all(call.session_id)
                 now = self.now()
                 if now >= until:
@@ -360,7 +381,7 @@ class AsyncRoute(_Core):
                     await asyncio.wait_for(waiter, self.wake_at(until) - now)
                     return self.selector.all(call.session_id)
                 except asyncio.TimeoutError:
-                    pass
+                    waited = True
                 finally:
                     self._waiters.discard(waiter)
         finally:
