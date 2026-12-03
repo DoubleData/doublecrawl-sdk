@@ -62,7 +62,7 @@ export function deadlineIn(name: string, timeoutMs: number): number {
   return Date.now() + timeoutMs;
 }
 
-/** How a send to a router node failed: never connected, dropped after connecting, or out of time. */
+/** How a send to an API server failed: never connected, dropped after connecting, or out of time. */
 export type FailureKind = 'connect' | 'reset' | 'timeout';
 
 const kinds = new WeakMap<object, FailureKind>();
@@ -101,7 +101,7 @@ function nodeAgent(url: URL, ip: string): HttpAgent {
   const key = `${protocol}//${url.host}|${ip}`;
   let agent = nodeAgents.get(key);
   if (!agent) {
-    // Idle sockets close before the router's own keep-alive timeout would.
+    // Idle sockets close before the server's own keep-alive timeout would.
     const o = { keepAlive: true, timeout: 4_000 };
     agent = protocol === 'https:' ? new HttpsAgent(o) : new HttpAgent(o);
     nodeAgents.set(key, agent);

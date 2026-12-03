@@ -128,7 +128,7 @@ describe('page', () => {
     const err = (await fetchPage().catch((e: unknown) => e)) as AuthenticationError;
     expect(err).toBeInstanceOf(AuthenticationError);
     expect(err.name).toBe('AuthenticationError');
-    expect(err.message).toBe('missing or unknown bearer token');
+    expect(err.message).toBe('missing or unknown bearer token (status 401, code unauthorized, request id req-401)');
     expect(err.requestId).toBe('req-401');
     for (const text of [err.message, String(err), err.stack ?? '', JSON.stringify(err)]) {
       expect(text).not.toContain(KEY);
@@ -153,7 +153,7 @@ describe('page', () => {
     });
     const err = (await fetchPage().catch((e: unknown) => e)) as { code: string; retryAfterMs: number; message: string };
     expect(err.code).toBe('unknown');
-    expect(err.message).toBe('unknown');
+    expect(err.message).toBe('unknown (status 503, code unknown)');
     expect(err.retryAfterMs).toBe(4000);
   });
 

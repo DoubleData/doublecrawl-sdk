@@ -22,7 +22,7 @@ function fnv1a64(text: string): bigint {
   return h;
 }
 
-/** Orders router nodes for a call (rendezvous hashing per session, else random) and tracks their health. */
+/** Orders API servers for a call (rendezvous hashing per session, else random) and tracks their health. */
 export class Selector {
   readonly #health = new Map<string, Health>();
   readonly #current: () => readonly string[];

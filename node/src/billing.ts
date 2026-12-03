@@ -209,7 +209,7 @@ export class BillingClient implements Billing {
     const key = requireKey(
       billingKey,
       'billing key',
-      'no billing key: pass billingKey to new DoubleCrawl() or set DOUBLECRAWL_BILLING_KEY',
+      'no billing key: pass billingKey to new DoubleCrawl() or set DOUBLECRAWL_BILLING_KEY (create one at https://app.doublecrawl.com/keys)',
     );
     const deadline = deadlineIn('billingTimeoutMs', timeoutMs);
     const url = new URL(path, baseUrl);

@@ -160,7 +160,7 @@ describe.skipIf(!hasContract)('billing', () => {
     expect(unauthorized.code).toBe('invalid_billing_key');
     expect(unauthorized.status).toBe(401);
     expect(unauthorized.message).toBe(
-      'Invalid Billing API key: Send Authorization: Bearer dcb_… with an active Billing API key.',
+      'Invalid Billing API key: Send Authorization: Bearer dcb_… with an active Billing API key. (status 401, code invalid_billing_key)',
     );
     expect(unauthorized.requestId).toBeNull();
     expect(String(unauthorized)).not.toContain(KEY);

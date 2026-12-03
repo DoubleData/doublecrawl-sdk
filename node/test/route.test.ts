@@ -126,7 +126,7 @@ describe('route', () => {
     await vi.advanceTimersByTimeAsync(0);
     const err = await settle(route.send(callFor(), attempt));
     expect(err).toBeInstanceOf(APIUnavailableError);
-    expect((err as Error).message).toMatch(/1000 calls already wait/);
+    expect((err as Error).message).toBe('could not connect to api.test: 1000 calls already wait for one; retry later');
     expect(err).toBeInstanceOf(APIConnectionError);
     refuse = false;
     await vi.advanceTimersByTimeAsync(5_000);
@@ -402,11 +402,11 @@ describe('retry of an unavailable call', () => {
       sends: 0,
       send: async <T>(_call: RouteCall, attempt: (ip: string | undefined) => Promise<T>): Promise<T> => {
         route.sends++;
-        if (cause) throw new APIUnavailableError('no router node was usable', { cause: cause() });
+        if (cause) throw new APIUnavailableError('could not connect to api.doublecrawl.com: none usable; retry later', { cause: cause() });
         try {
           return await attempt('127.0.0.1');
         } catch (err) {
-          throw new APIUnavailableError('no router node was usable', { cause: err });
+          throw new APIUnavailableError('could not connect to api.doublecrawl.com: none usable; retry later', { cause: err });
         }
       },
     };

@@ -28,7 +28,7 @@ export interface ClientOptions {
   /** How many times a failed call may be retried, default 1. */
   maxRetries?: number | undefined;
   /**
-   * Fixed router node IPv4 addresses that replace discovery, also over `http`; an empty list sends every fetch by
+   * Fixed API server IPv4 addresses that replace discovery, also over `http`; an empty list sends every fetch by
    * the base URL's hostname. Default: the nodes are discovered when the base URL is `https` with a DNS name.
    */
   nodes?: readonly string[] | undefined;
@@ -83,7 +83,7 @@ export class DoubleCrawl {
     const apiKey = requireKey(
       this.#apiKey,
       'API key',
-      'no API key: pass apiKey to new DoubleCrawl() or set DOUBLECRAWL_API_KEY',
+      'no API key: pass apiKey to new DoubleCrawl() or set DOUBLECRAWL_API_KEY (create one at https://app.doublecrawl.com/keys)',
     );
     return fetchPage(
       {
@@ -110,7 +110,7 @@ function nodes(value: unknown): readonly string[] | undefined {
 }
 
 /**
- * Router-node routing for `base`: over the given nodes when there are any; none for an empty list; else discovered
+ * Routing over the API servers for `base`: over the given nodes when there are any; none for an empty list; else discovered
  * when `base` is `https` with a DNS name.
  */
 function route(base: URL, fixed: readonly string[] | undefined, apiKey: string | undefined): Route | undefined {

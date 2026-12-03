@@ -49,7 +49,7 @@ export interface FetchConfig {
   timeoutMs: number;
   maxRetries: number;
   userAgent: string;
-  /** Router-node routing; absent: by hostname. */
+  /** Routing over the API servers; absent: by hostname. */
   route?: Route | undefined;
 }
 
@@ -59,7 +59,7 @@ const COUNTRY = /^[A-Za-z]{2}$/;
 /** The shortest fetch timeout: the service spends up to 85 s per request. */
 export const MIN_TIMEOUT_MS = 90_000;
 const RETRY_DELAY_MS = 1000;
-/** The most names the router takes in `headerOrder`. */
+/** The service accepts at most 64 names in `headerOrder`. */
 const MAX_HEADER_ORDER = 64;
 
 /** Validates the call, sends it with retries and reads the answer; backs `DoubleCrawl.fetch`. */
@@ -171,8 +171,8 @@ function buildPayload(url: string, options: FetchOptions): { method: string } & 
     url,
     method: (options.method || 'GET').toUpperCase(),
     headers: Object.fromEntries(headers),
-    // The order the caller gave its headers in, kept by the service for application headers. The router
-    // rejects more than 64 names (maxHeaderOrderEntries); it places unlisted headers after the listed ones.
+    // The order the caller gave its headers in, kept by the service for application headers. The service
+    // accepts at most 64 names in headerOrder; it places unlisted headers after the listed ones.
     ...(headers.size > 0 && { headerOrder: [...headers.keys()].slice(0, MAX_HEADER_ORDER) }),
     ...(options.body !== undefined && { body: bodyBytes(options.body).toString('base64') }),
     ...(options.country !== undefined && { country: options.country.toLowerCase() }),
@@ -269,14 +269,14 @@ function serviceError(status: number, headers: Headers, body: Buffer) {
   }
   const code = typeof parsed.code === 'string' && parsed.code !== '' ? parsed.code : 'unknown';
   const message = typeof parsed.error === 'string' && parsed.error !== '' ? parsed.error : code;
-  const routerRetryAfterMs = intHeader(headers, 'x-dd-retry-after-ms');
+  const serviceRetryAfterMs = intHeader(headers, 'x-dd-retry-after-ms');
   const err = apiError(message, {
     status,
     code,
     requestId: headers.get('x-dd-request-id') ?? (typeof parsed.requestId === 'string' ? parsed.requestId : null),
-    retryAfterMs: routerRetryAfterMs ?? retryAfterHeaderMs(headers),
+    retryAfterMs: serviceRetryAfterMs ?? retryAfterHeaderMs(headers),
   });
-  if (err instanceof TargetUnreachedError && routerRetryAfterMs === 0) retryNow.add(err);
+  if (err instanceof TargetUnreachedError && serviceRetryAfterMs === 0) retryNow.add(err);
   if (headers.get('x-dd-session-state') === 'rotated') rotated.add(err);
   return err;
 }

@@ -29,8 +29,6 @@ export interface RouteCall {
 /** One send to a node, or by hostname when `ip` is undefined. Errors carry a `failureKind`. */
 export type Attempt<T> = (ip: string | undefined) => Promise<T>;
 
-const unavailable = (why: string, cause: unknown) =>
-  new APIUnavailableError(`no router node was usable: ${why}`, { cause });
 const BELOW_FLOOR = `less than ${MIN_TIMEOUT_MS} ms of the call's timeout left`;
 
 /** Picks a node per send, fails over when a node was never reached, and queues calls while none is usable. */
@@ -41,8 +39,10 @@ export class Route {
   #waiting = 0;
   #releaseTimer: ReturnType<typeof setTimeout> | undefined;
   #releaseAt = Infinity;
+  readonly #host: string;
 
   constructor(opts: RouteOptions) {
+    this.#host = opts.host;
     this.#nodes = new NodeSet({
       ...opts,
       onChange: () => {
@@ -61,6 +61,10 @@ export class Route {
     this.#selector = new Selector(() => this.#nodes.current(), { random: opts.random });
   }
 
+  #unavailable(why: string, cause: unknown): APIUnavailableError {
+    return new APIUnavailableError(`could not connect to ${this.#host}: ${why}; retry later`, { cause });
+  }
+
   /** Sends through the nodes in order; by hostname while the set is empty. */
   async send<T>(call: RouteCall, attempt: Attempt<T>): Promise<T> {
     // Only the first calls wait, for the first lookup, which is bounded by the connect timeout.
@@ -73,7 +77,7 @@ export class Route {
     let order = this.#selector.order(call.sessionId);
     for (;;) {
       for (const ip of order) {
-        if (!exempt && call.deadline - Date.now() < MIN_TIMEOUT_MS) throw unavailable(BELOW_FLOOR, last);
+        if (!exempt && call.deadline - Date.now() < MIN_TIMEOUT_MS) throw this.#unavailable(BELOW_FLOOR, last);
         exempt = false;
         try {
           const out = await attempt(ip);
@@ -104,8 +108,8 @@ export class Route {
   async #wait(call: RouteCall, last: unknown): Promise<string[]> {
     const now = Date.now();
     const until = Math.min(now + QUEUE_WAIT_MS, call.deadline - MIN_TIMEOUT_MS - FLOOR_MARGIN_MS);
-    if (until <= now) throw unavailable(BELOW_FLOOR, last);
-    if (this.#waiting >= QUEUE_MAX) throw unavailable(`${QUEUE_MAX} calls already wait for one`, last);
+    if (until <= now) throw this.#unavailable(BELOW_FLOOR, last);
+    if (this.#waiting >= QUEUE_MAX) throw this.#unavailable(`${QUEUE_MAX} calls already wait for one`, last);
     this.#waiting++;
     let release: (() => void) | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -126,7 +130,7 @@ export class Route {
         const probe = this.#selector.probeable(call.sessionId);
         if (probe.length > 0) return probe;
       }
-      throw unavailable('none came back while the call waited', last);
+      throw this.#unavailable('none came back while the call waited', last);
     } finally {
       this.#waiting--;
       if (release) this.#waiters.delete(release);

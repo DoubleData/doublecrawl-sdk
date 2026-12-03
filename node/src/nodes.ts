@@ -5,7 +5,7 @@ export const URGENT_REFRESH_MS = 5_000;
 export const ABSENCES_BEFORE_DROP = 3;
 /** Most entries of a `/nodes` answer that are kept. */
 export const MAX_NODES = 64;
-/** Bounds every connect, and the DNS lookup of the router nodes. */
+/** Bounds every connect, and the DNS lookup of the API servers. */
 export const CONNECT_TIMEOUT_MS = 5_000;
 
 const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]\d|\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]\d|\d)){3}$/;
@@ -18,7 +18,7 @@ export type NodesAnswer = string[] | 'not-served' | undefined;
 
 /**
  * Reads a `/nodes` answer, untrusted input: `{"nodes":[{"ip":"…"}, …]}` with IPv4 entries only, duplicates folded,
- * at most 64; the router's own `404` is `not-served`; anything else `undefined`.
+ * at most 64; the service's own `404` is `not-served`; anything else `undefined`.
  */
 export function readNodesAnswer(status: number, headers: readonly [string, string][], body: string): NodesAnswer {
   const answeredBy = headers.find(([name]) => name.toLowerCase() === 'x-dd-answered-by')?.[1];
@@ -62,7 +62,7 @@ export interface NodeSetOptions {
   askOrder?: ((ips: readonly string[]) => readonly string[]) | undefined;
 }
 
-/** The router nodes behind the base host: DNS until a node answers `/nodes`, then `/nodes`. Refreshed by calls. */
+/** The API servers behind the base host: DNS until a node answers `/nodes`, then `/nodes`. Refreshed by calls. */
 export class NodeSet {
   #nodes: readonly string[];
   readonly #absences = new Map<string, number>();
@@ -127,7 +127,7 @@ export class NodeSet {
 
   #due(urgent: boolean): boolean {
     if (this.#lastRefresh === undefined) return true;
-    // A router without /nodes gains nothing from being asked faster.
+    // A service without /nodes gains nothing from being asked faster.
     const fast = (urgent && !this.#notServed) || this.#nodes.length === 0;
     return this.#now() - this.#lastRefresh >= (fast ? URGENT_REFRESH_MS : STEADY_REFRESH_MS);
   }

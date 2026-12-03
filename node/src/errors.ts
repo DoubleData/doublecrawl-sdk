@@ -27,7 +27,7 @@ export class APIConnectionError extends DoubleCrawlError {
   }
 }
 
-/** No router node was usable; `cause` is the last node's error, if any. Retried as a refused connection. */
+/** No API server was usable; `cause` is the last node's error, if any. Retried as a refused connection. */
 export class APIUnavailableError extends APIConnectionError {
   override name = 'APIUnavailableError';
 }
@@ -61,9 +61,11 @@ export class APIError extends DoubleCrawlError {
   /** How long the service asks to wait before trying again, in milliseconds. */
   readonly retryAfterMs: number | null;
 
-  /** @internal Made by the SDK from the service's answer. */
+  /** @internal Made by the SDK from the service's answer. The message ends with the status, code and request id. */
   constructor(message: string, fields: APIErrorFields) {
-    super(message);
+    const details = [`status ${fields.status}`, `code ${fields.code}`];
+    if (fields.requestId) details.push(`request id ${fields.requestId}`);
+    super(`${message} (${details.join(', ')})`);
     this.status = fields.status;
     this.code = fields.code;
     this.requestId = fields.requestId;
