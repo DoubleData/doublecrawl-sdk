@@ -24,6 +24,7 @@ public final class FetchRequest {
     static final Duration MAX_TIMEOUT = Duration.ofHours(24);
     static final String TIMEOUT_CEILING = "timeout must be at most 24 h";
 
+    private static final int MAX_HEADER_ORDER = 64;
     private static final Pattern HEADER_NAME = Pattern.compile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$");
     private static final Pattern ID = Pattern.compile("^[A-Za-z0-9._-]{1,128}$");
     private static final Pattern COUNTRY = Pattern.compile("^[A-Za-z]{2}$");
@@ -86,7 +87,11 @@ public final class FetchRequest {
         headers.forEach((name, values) -> values.forEach(headerJson.putArray(name)::add));
         if (!headers.isEmpty()) {
             // The order the headers were added in, kept by the service for application headers.
-            headers.keySet().forEach(json.putArray("headerOrder")::add);
+            // The router rejects more than 64 names (maxHeaderOrderEntries); it places unlisted
+            // headers after the listed ones, so the first 64 suffice.
+            headers.keySet().stream()
+                    .limit(MAX_HEADER_ORDER)
+                    .forEach(json.putArray("headerOrder")::add);
         }
         if (body != null) {
             json.put("body", Base64.getEncoder().encodeToString(body));
