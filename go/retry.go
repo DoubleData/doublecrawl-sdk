@@ -31,7 +31,10 @@ func retryFetch(method string, e *Error) bool {
 		}
 		return idempotent && (noAnswer(e.cause) || e.cause == nil && e.Status >= 500)
 	case KindUnavailable:
-		return true // nothing was reached, as with a refused connection
+		// As its last node's failure would be: a refused connect is, a rejected
+		// certificate is not. With no node tried, nothing was reached.
+		var last *Error
+		return !errors.As(e.cause, &last) || retryFetch(method, last)
 	case KindServer:
 		return idempotent && e.Status == http.StatusInternalServerError && e.Code == "internal_error"
 	case KindTargetUnreached:

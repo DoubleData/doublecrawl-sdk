@@ -17,10 +17,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -929,5 +931,103 @@ func TestSendClassifiesRefusedResetAndTimeout(t *testing.T) {
 	defer cancel()
 	if _, err := c.attempt(ctx, []byte("{}"), "rid", "", "127.0.0.1"); err == nil || err.failure != failureTimeout || err.Kind != KindTimeout {
 		t.Errorf("deadline: got %v, want a timeout", err)
+	}
+}
+
+// A node's connect and TLS handshake end with the connect limit, also after the
+// request gave up: net/http dials on without the request's context.
+func TestSendToNodeDialAndHandshakeEndWithTheLimit(t *testing.T) {
+	short := func(c *Client) { c.connectTimeout = 200 * time.Millisecond }
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	closed := make(chan struct{})
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_, _ = io.Copy(io.Discard, conn) // returns when the client drops the connection
+		close(closed)
+	}()
+	_, port, _ := net.SplitHostPort(ln.Addr().String())
+	if _, err := sendTo(t, "https://api.test:"+port, &http.Client{Transport: &http.Transport{}}, "127.0.0.1", short); err == nil || err.failure != failureConnect {
+		t.Fatalf("got %v, want a connect failure", err)
+	}
+	select {
+	case <-closed:
+	case <-time.After(time.Second):
+		t.Error("the TLS handshake outlived the connect limit")
+	}
+
+	dialEnded := make(chan time.Duration, 1)
+	blocking := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		start := time.Now()
+		<-ctx.Done()
+		dialEnded <- time.Since(start)
+		return nil, ctx.Err()
+	}}
+	if _, err := sendTo(t, "https://api.test:443", &http.Client{Transport: blocking}, "192.0.2.1", short); err == nil || err.failure != failureConnect {
+		t.Fatalf("got %v, want a connect failure", err)
+	}
+	select {
+	case d := <-dialEnded:
+		if d > time.Second {
+			t.Errorf("the dial ran %v", d)
+		}
+	case <-time.After(time.Second):
+		t.Error("the dial outlived the connect limit")
+	}
+}
+
+// A RoundTripper that is not net/http's reports no connection: the connect limit
+// must not cut its slow answers.
+func TestSendSlowCustomRoundTripperIsNotCut(t *testing.T) {
+	slow := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		select {
+		case <-time.After(300 * time.Millisecond):
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		}
+		return &http.Response{
+			StatusCode: 200,
+			Header:     http.Header{"X-Dd-Answered-By": {"target"}},
+			Body:       io.NopCloser(strings.NewReader("ok")),
+			Request:    r,
+		}, nil
+	})
+	page, err := sendTo(t, "https://api.test", &http.Client{Transport: slow}, "", func(c *Client) { c.connectTimeout = 100 * time.Millisecond })
+	if err != nil || page.Text() != "ok" {
+		t.Fatalf("got %v, want the page", err)
+	}
+}
+
+func TestRetryUnavailableFollowsItsLastNodeError(t *testing.T) {
+	certErr := &url.Error{Op: "Post", URL: "https://api.test/request", Err: &tls.CertificateVerificationError{Err: errors.New("bad")}}
+	connectTimeout := fmt.Errorf("%w within 5s", errNotConnected)
+	for _, tc := range []struct {
+		name   string
+		cause  error
+		method string
+		want   bool
+	}{
+		{"no node tried", nil, "POST", true},
+		{"refused", transportError(&net.OpError{Op: "dial", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}, 0, "rid"), "POST", true},
+		{"certificate rejected, GET", transportError(certErr, 0, "rid"), "GET", false},
+		{"certificate rejected, POST", transportError(certErr, 0, "rid"), "POST", false},
+		{"not connected in time, GET", transportError(connectTimeout, 0, "rid"), "GET", true},
+		{"not connected in time, POST", transportError(connectTimeout, 0, "rid"), "POST", false},
+	} {
+		var last *Error
+		if tc.cause != nil {
+			last = tc.cause.(*Error)
+		}
+		if got := retryFetch(tc.method, unavailable("test", last, "rid")); got != tc.want {
+			t.Errorf("%s: retried %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

@@ -175,7 +175,7 @@ func (c *Client) newRoute() *route {
 			return nil
 		}
 	}
-	c.nodeClients = &nodeClients{base: c.httpClient, transport: t, clients: map[string]*http.Client{}}
+	c.nodeClients = &nodeClients{base: c.httpClient, transport: t, limit: c.connectTimeout, clients: map[string]*http.Client{}}
 	return newRoute(routeOptions{host: host, fixed: slices.Compact(slices.Sorted(slices.Values(c.nodes))), fetchNodes: c.fetchNodes})
 }
 

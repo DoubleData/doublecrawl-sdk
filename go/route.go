@@ -64,9 +64,9 @@ type route struct {
 	afterFunc func(time.Duration, func()) func() bool
 
 	mu          sync.Mutex
-	waiters     map[chan struct{}]struct{}
-	waiting     int
-	releaseAt   time.Time // zero: no release timer
+	waiters     map[chan struct{}]struct{} // emptied by a release
+	waiting     int                        // the queue's length for the cap: drops only when a waiter leaves
+	releaseAt   time.Time                  // zero: no release timer
 	releaseStop func() bool
 	releaseGen  int
 }

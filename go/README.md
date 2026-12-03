@@ -279,7 +279,9 @@ The SDK retries a failed call at most `WithMaxRetries` times (default `1`), only
 **`Fetch`** waits about one second, and retries only when at least 90 seconds of the call's timeout are left
 after the wait, and only on:
 
-- a refused connection, or no usable router node (`KindUnavailable`), for any method;
+- a refused connection, for any method;
+- no usable router node (`KindUnavailable`) when the last node's error would be retried by these rules, or when
+  no node was tried;
 - a connection that broke off or gave no answer, a 5xx from something other than the service, or a
   `500 internal_error`, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
@@ -289,7 +291,8 @@ a later failure is returned as an error. A `GET` or `HEAD` whose answer was lost
 target.
 
 A setup error (a certificate the client rejects, or a server that does not speak TLS on an `https` base URL)
-is never retried. A retry carries the request id with `.r1`, `.r2`… appended. Everything else is returned as
+is never retried, also when it made every router node unusable and the call returns `KindUnavailable` with
+it under `errors.Unwrap`. A retry carries the request id with `.r1`, `.r2`… appended. Everything else is returned as
 is, with `RetryAfter` set when the service advises a wait, so you decide when to ask again. Advice that is
 negative, not a whole number, or too large is ignored, as if none were given.
 
@@ -364,7 +367,8 @@ The certificate is always checked against the base URL's host, and `Host` is tha
 their health and the waiting calls belong to one `*Client`: create one client and share it.
 
 Routing applies when the base URL is `https` with a hostname (not an IP address or `localhost`). A connection
-that is not made within 5 seconds fails also when a call goes by hostname. Calls go by hostname instead when
+that is not made within 5 seconds fails also when a call goes by hostname, unless `WithHTTPClient` gives a
+`Transport` that is not an `*http.Transport`: that one keeps its own limits. Calls go by hostname instead when
 the client's transport sends the base URL through a proxy (its `Proxy` function, by default
 `http.ProxyFromEnvironment`, returns one when `New` runs), or when `WithHTTPClient` gives a client whose
 `Transport` is not an `*http.Transport` or one that dials TLS itself (`DialTLSContext`). An `*http.Transport`

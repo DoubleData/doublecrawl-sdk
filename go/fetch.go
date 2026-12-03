@@ -165,23 +165,28 @@ var errNotConnected = errors.New("not connected")
 
 // exchange sends req, to the router node ip or by hostname when ip is empty, and
 // reads the whole answer. It fails when no connection is made, TLS included,
-// within limit. connected reports whether one was made: a failure after that may
-// have reached the service. a is set when an answer began.
+// within limit, on a transport that reports its connections (net/http's own; a
+// RoundTripper of the caller's keeps its own limits). connected reports whether one
+// was made: a failure after that may have reached the service. a is set when an
+// answer began.
 func (c *Client) exchange(req *http.Request, ip string, limit time.Duration) (a *answer, connected bool, err error) {
 	ctx, cancel := context.WithCancelCause(req.Context())
 	defer cancel(nil)
 	var made atomic.Bool
-	timer := time.AfterFunc(limit, func() {
-		if !made.Load() {
-			cancel(fmt.Errorf("%w within %v", errNotConnected, limit))
-		}
-	})
-	defer timer.Stop()
-	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { made.Store(true) }})
 	hc := c.httpClient
 	if ip != "" {
 		hc = c.nodeClients.get(ip)
 	}
+	if _, ok := hc.Transport.(*http.Transport); ok || hc.Transport == nil {
+		// ponytail: also counts a wait for a free connection under the transport's MaxConnsPerHost
+		timer := time.AfterFunc(limit, func() {
+			if !made.Load() {
+				cancel(fmt.Errorf("%w within %v", errNotConnected, limit))
+			}
+		})
+		defer timer.Stop()
+	}
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { made.Store(true) }})
 	resp, err := hc.Do(req.WithContext(ctx))
 	if err == nil {
 		defer resp.Body.Close()
@@ -203,6 +208,9 @@ func (c *Client) exchange(req *http.Request, ip string, limit time.Duration) (a 
 type nodeClients struct {
 	base      *http.Client
 	transport *http.Transport
+	// limit bounds each connect and TLS handshake to a node, also once the request
+	// that started it has given up: net/http goes on dialling without it.
+	limit time.Duration
 
 	mu      sync.Mutex
 	clients map[string]*http.Client
@@ -217,6 +225,9 @@ func (n *nodeClients) get(ip string) *http.Client {
 	}
 	t := n.transport.Clone()
 	t.Proxy = nil // routing applies only without a proxy
+	if t.TLSHandshakeTimeout == 0 || t.TLSHandshakeTimeout > n.limit {
+		t.TLSHandshakeTimeout = n.limit
+	}
 	dial := t.DialContext
 	//lint:ignore SA1019 a transport set up with the old Dial keeps using it
 	if legacy := t.Dial; dial == nil && legacy != nil {
@@ -230,6 +241,8 @@ func (n *nodeClients) get(ip string) *http.Client {
 		if err != nil {
 			return nil, err
 		}
+		ctx, cancel := context.WithTimeout(ctx, n.limit)
+		defer cancel()
 		return dial(ctx, network, net.JoinHostPort(ip, port))
 	}
 	hc := *n.base
