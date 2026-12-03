@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { APIConnectionError, APITimeoutError } from '../src/errors.js';
+import { APIConnectionError, APITimeoutError, APIUnavailableError } from '../src/errors.js';
 import { readAnswer, retryable } from '../src/fetch.js';
+import { withKind } from '../src/http.js';
+import { Route } from '../src/route.js';
 import { hasContract, readContract } from './support/contract.js';
 
 interface Row {
@@ -18,7 +20,6 @@ const { rows }: { rows: Row[] } = hasContract ? readContract('retry-advice.json'
 
 /** Rows this SDK cannot express or deliberately answers differently, with why. */
 const allowlist: Record<string, string> = {
-  'no router node usable': 'cannot be expressed: the SDK sends to one base URL, it has no node pool',
   'a refusal on the pin, session continued': "differs from client: a target's answer is returned as a page, never retried",
   'a relayed 429 on the pin, session continued': "differs from client: a target's answer is returned as a page, never retried",
   'a confined request error, relayed as a refusal on the pin':
@@ -27,12 +28,22 @@ const allowlist: Record<string, string> = {
     "differs from client: a target's answer is returned as a page, never retried",
 };
 
+const refused = () => new APIConnectionError('x', { cause: Object.assign(new Error('x'), { code: 'ECONNREFUSED' }) });
+
 /** What a row's answer reaches the retry rule as; `null` when the SDK returns it as a page. */
-function failure({ transport, service, target }: Row['input']): unknown {
+async function failure({ transport, service, target }: Row['input']): Promise<unknown> {
   if (transport) {
     switch (transport.kind) {
       case 'connect':
-        return new APIConnectionError('x', { cause: Object.assign(new Error('x'), { code: 'ECONNREFUSED' }) });
+        return refused();
+      case 'unavailable':
+        // The one node refuses; with only the 90 s floor left the call does not queue.
+        return new Route({ host: 'api.test', fixed: ['192.0.2.1'] })
+          .send({ deadline: Date.now() + 90_000, firstSend: true }, () => Promise.reject(withKind(refused(), 'connect')))
+          .then(
+            () => null,
+            (err: unknown) => err,
+          );
       case 'reset':
         return new APIConnectionError('x', { cause: Object.assign(new Error('x'), { code: 'ECONNRESET' }) });
       case 'timeout':
@@ -63,17 +74,20 @@ function attempt(wire: Parameters<typeof readAnswer>[0]): unknown {
 }
 
 describe.skipIf(!hasContract)('contract/retry-advice.json', () => {
-  it('every row: auto-retried on GET only when now and not a rotation, on POST only when not reached or untried room', () => {
+  // No usable router node is retried as its last node's error, here a refused connect, where the advice says later.
+  it('every row: auto-retried on GET only when now and not a rotation, on POST only when not reached or untried room', async () => {
     const names = new Set(rows.map((r) => r.name));
     expect(Object.keys(allowlist).filter((n) => !names.has(n))).toEqual([]);
     const mismatches: string[] = [];
     for (const row of rows) {
       if (row.name in allowlist) continue;
-      const err = failure(row.input);
+      const err = await failure(row.input);
+      if (row.input.transport?.kind === 'unavailable') expect(err).toBeInstanceOf(APIUnavailableError);
       const get = err !== null && retryable(err, 'GET');
       const post = err !== null && retryable(err, 'POST');
-      const wantGet = row.advice?.when === 'now' && row.advice.why !== 'session_rotated';
-      const wantPost = row.input.transport?.kind === 'connect' || row.advice?.why === 'untried_room';
+      const notReached = row.input.transport?.kind === 'connect' || row.input.transport?.kind === 'unavailable';
+      const wantGet = (row.advice?.when === 'now' && row.advice.why !== 'session_rotated') || notReached;
+      const wantPost = notReached || row.advice?.why === 'untried_room';
       if (get !== wantGet) mismatches.push(`${row.name}: GET retried ${get}, want ${wantGet}`);
       if (post !== wantPost) mismatches.push(`${row.name}: POST retried ${post}, want ${wantPost}`);
     }
