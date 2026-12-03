@@ -84,6 +84,10 @@ public final class FetchRequest {
         json.put("method", method);
         ObjectNode headerJson = json.putObject("headers");
         headers.forEach((name, values) -> values.forEach(headerJson.putArray(name)::add));
+        if (!headers.isEmpty()) {
+            // The order the headers were added in, kept by the service for application headers.
+            headers.keySet().forEach(json.putArray("headerOrder")::add);
+        }
         if (body != null) {
             json.put("body", Base64.getEncoder().encodeToString(body));
         }
@@ -140,7 +144,7 @@ public final class FetchRequest {
 
         /**
          * Adds a header for the target. Calling it again with the same name adds another value;
-         * values are sent in the order given.
+         * values are sent in the order given, and so is the order in which names first appear.
          *
          * @param name header name
          * @param value header value

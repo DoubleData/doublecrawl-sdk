@@ -103,7 +103,7 @@ class DoubleCrawlTest {
         assertEquals("POST", full.getMethod());
         assertEquals(
                 "{\"url\":\"https://example.com/\",\"method\":\"POST\",\"headers\":{\"X-A\":[\"1\"]},"
-                        + "\"body\":\"aGk=\",\"country\":\"de\",\"redirect\":\"manual\"}",
+                        + "\"headerOrder\":[\"X-A\"],\"body\":\"aGk=\",\"country\":\"de\",\"redirect\":\"manual\"}",
                 full.getBody().readUtf8());
         assertEquals("application/json", full.getHeader("Content-Type"));
         assertEquals("r-1", full.getHeader("X-DD-Request-Id"));
@@ -328,6 +328,28 @@ class DoubleCrawlTest {
                 MAPPER.readTree(
                         "{\"Accept\":[\"text/html\",\"application/json\"],\"Cookie\":[\"a=1\",\"b=2\"]}"),
                 headers);
+    }
+
+    @Test
+    void testHeaderOrderSentAsGiven() throws Exception {
+        delivered("ok");
+        client.fetch(
+                FetchRequest.builder("https://example.com/")
+                        .header("X-Zeta", "z")
+                        .header("Cookie", "a=1")
+                        .header("Accept", "text/html")
+                        .header("Cookie", "b=2")
+                        .build());
+        assertEquals(
+                MAPPER.readTree("[\"X-Zeta\",\"Cookie\",\"Accept\"]"),
+                sentJson().get("headerOrder"));
+    }
+
+    @Test
+    void testNoHeaderOrderWithoutHeaders() throws Exception {
+        delivered("ok");
+        client.fetch("https://example.com/");
+        assertFalse(sentJson().has("headerOrder"));
     }
 
     @Test
