@@ -4,7 +4,7 @@
   "description": "Node.js client for the DoubleCrawl fetch and Billing APIs.",
   "license": "MIT",
   "author": "DoubleData",
-  "homepage": "https://github.com/doubledata/doublecrawl-sdk/tree/main/node#readme",
+  "homepage": "https://doublecrawl.com",
   "bugs": {
     "url": "https://github.com/doubledata/doublecrawl-sdk/issues"
   },

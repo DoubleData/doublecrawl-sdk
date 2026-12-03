@@ -85,7 +85,7 @@ mavenPublishing {
     pom {
         name.set("DoubleCrawl")
         description.set("Java client for the DoubleCrawl fetch and Billing APIs.")
-        url.set("https://github.com/doubledata/doublecrawl-sdk")
+        url.set("https://doublecrawl.com")
         licenses {
             license {
                 name.set("MIT License")

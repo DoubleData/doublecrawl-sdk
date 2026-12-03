@@ -6,7 +6,7 @@ Gem::Specification.new do |spec|
   spec.authors = ["DoubleData"]
   spec.summary = "Ruby client for the DoubleCrawl fetch and Billing APIs."
   spec.description = "Ruby client for the DoubleCrawl fetch and Billing APIs. Standard library only."
-  spec.homepage = "https://github.com/doubledata/doublecrawl-sdk"
+  spec.homepage = "https://doublecrawl.com"
   spec.license = "MIT"
   spec.required_ruby_version = ">= 3.0"
   spec.files = Dir.chdir(__dir__) { Dir["lib/**/*.rb"] + %w[LICENSE README.md CHANGELOG.md] }
