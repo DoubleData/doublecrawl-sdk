@@ -43,8 +43,9 @@ exceptions, built on OkHttp and Jackson.
 - [Retries](#retries)
 - [Timeouts](#timeouts)
 - [Sessions](#sessions)
-- [Router nodes](#router-nodes)
+- [Connections](#connections)
 - [Billing](#billing)
+- [Development](#development)
 - [License](#license)
 
 ## Install
@@ -88,8 +89,9 @@ Maven:
 ```
 <!-- x-release-please-end -->
 
-You need two keys from the [console](https://app.doublecrawl.com): an **API key** (`ddr_…`) to fetch pages and,
-if you read credits, usage or invoices from code, a **Billing API key** (`dcb_…`), called the billing key below.
+You need two keys, both created on the [console's Keys page](https://app.doublecrawl.com/keys): an **API key**
+(`ddr_…`) to fetch pages and, if you read credits, usage or invoices from code, a separate **Billing API key**
+(`dcb_…`), called the billing key below. The API key cannot read your balance.
 
 ## Quickstart
 
@@ -159,7 +161,7 @@ try (DoubleCrawl client =
 | `billingTimeout(Duration)` | | 30 seconds | Timeout of a whole billing call, retries included; positive, at most 24 hours |
 | `maxRetries(int)` | | `1` | How many times a failed call may be retried |
 | `httpClient(OkHttpClient)` | | a new client | OkHttp client to share a connection pool, dispatcher and interceptors with |
-| `nodes(List<String>)` | | discovered | Fixed [router nodes](#router-nodes) for `fetch`; an empty list sends by hostname |
+| `nodes(List<String>)` | | | An empty list sends every `fetch` by hostname. See [Connections](#connections) |
 
 A key set on the builder wins over its environment variable; an empty or blank key counts as not set, and
 surrounding whitespace is trimmed. A missing key is not an error when you build the client: the first call that
@@ -171,7 +173,7 @@ that is not an IPv4 address such as `"192.0.2.1"`.
 
 When you pass your own `OkHttpClient`, the SDK builds on it, turns off its redirects, connection retries and read
 timeout for its own calls, gives `fetch` a 5-second connect timeout, and leaves it open when the `DoubleCrawl`
-client is closed. Its `Dns` finds the router nodes; with a proxy on it, `fetch` goes by hostname:
+client is closed. Its `Dns` finds the API servers; with a proxy on it, `fetch` goes by hostname:
 
 ```java
 OkHttpClient http = new OkHttpClient();
@@ -245,7 +247,7 @@ service's verdict are separate:
 | `finalUrl()` | `Optional<String>` | URL the page came from after redirects, when reported |
 | `redirects()` | `OptionalInt` | How many redirects were followed, when reported |
 | `sessionId()` | `Optional<String>` | The session the call used |
-| `sessionState()` | `Optional<String>` | `new`, `continued` or `rotated` |
+| `sessionState()` | `Optional<String>` | `new`, `continued` or `rotated` (`Page.SESSION_NEW`, `SESSION_CONTINUED`, `SESSION_ROTATED`) |
 | `retryAfterMs()` | `OptionalLong` | How long the service advises waiting before asking again |
 | `raiseForOutcome()` | `Page` | Returns the page when delivered; throws `AbsentException` or `RefusedException` otherwise |
 
@@ -263,27 +265,34 @@ try {
 
 Every exception the SDK throws is unchecked and extends `com.doublecrawl.errors.DoubleCrawlException`.
 
-| Class | When |
-| --- | --- |
-| `ValidationException` | An argument of a call was rejected locally; nothing was sent |
-| `ConfigurationException` | A key is missing, or a client option is invalid |
-| `ApiConnectionException` | The service could not be reached, something other than the service answered (`status()` is set then), or the Billing API answered with a body the SDK cannot read |
-| `ApiTimeoutException` | The call's own timeout passed (extends `ApiConnectionException`) |
-| `ApiUnavailableException` | No router node was usable; `getCause()` is the last node's error, if any (extends `ApiConnectionException`) |
-| `AbsentException`, `RefusedException` | Thrown by `page.raiseForOutcome()`; `page()` is the page |
-| `ApiException` | The service answered with an error. Base of the classes below |
-| `BadRequestException` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried |
-| `AuthenticationException` | 401: the key is unknown or revoked |
-| `InsufficientCreditsException` | 402 `credits_exhausted`: no credits left |
-| `LimitReachedException` | Any other 402: the key's or agent's monthly credit limit is reached |
-| `PermissionDeniedException` | 403: the key may not do this |
-| `RateLimitException` | 429: too many requests |
-| `TargetUnreachedException` | 502 `target_unreached`: the target could not be reached |
-| `ServerException` | Any other 5xx |
+| Class | When | What to do |
+| --- | --- | --- |
+| `ValidationException` | An argument of a call was rejected locally; nothing was sent | Fix the argument the message names |
+| `ConfigurationException` | A key is missing, or a client option is invalid | Fix the option, or set the key the message names |
+| `ApiConnectionException` | The service could not be reached, something other than the service answered (`status()` is set then), or the Billing API answered with a body the SDK cannot read | Check connectivity to `api.doublecrawl.com`, retry later |
+| `ApiTimeoutException` | The call's own timeout passed (extends `ApiConnectionException`) | Retry later; the request may have finished, so check the console's request logs first |
+| `ApiUnavailableException` | No API server could be reached; `getCause()` is the last connection error, if any (extends `ApiConnectionException`) | Check connectivity to `api.doublecrawl.com`, retry later |
+| `AbsentException`, `RefusedException` | Thrown by `page.raiseForOutcome()`; `page()` is the page | The target's answer: the page is on the error |
+| `ApiException` | The service answered with an error. Base of the classes below | Read the code and message; report the request id if it persists |
+| `BadRequestException` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried | Fix the request; the message says what is wrong |
+| `AuthenticationException` | 401: the key is unknown or revoked | Check the key, or create one at https://app.doublecrawl.com/keys |
+| `InsufficientCreditsException` | 402 `credits_exhausted`: no credits left | Top up at https://app.doublecrawl.com |
+| `LimitReachedException` | Any other 402: the key's or agent's monthly credit limit is reached | Raise the key's or agent's monthly limit in the console, or wait for next month |
+| `PermissionDeniedException` | 403: the key may not do this | Use a key that may do this |
+| `RateLimitException` | 429: too many requests | Wait `retryAfterMs()`, then try again |
+| `TargetUnreachedException` | 502 `target_unreached`: the target could not be reached | Wait `retryAfterMs()`, then try again |
+| `ServerException` | Any other 5xx | Retry later; report the request id if it persists |
 
 An `ApiException` carries `status()`, `code()` (a stable machine-readable string, `"unknown"` when none was
 sent), `getMessage()`, `requestId()` and `retryAfterMs()`; its `toString()` adds the status, code and request id
 to the message, so a logged exception carries what support needs. Exception messages never contain your keys.
+
+**Request ids.** A retried call's request id ends in `.r1`: it identifies that attempt, and the console finds it.
+
+**Unreached, two ways.** When the service cannot reach the target at all, `fetch` fails with
+`TargetUnreachedException` (`502 target_unreached`): there is no page. A returned page whose `outcome()` is
+anything other than `DELIVERED` or `ABSENT` (`REFUSED`, `REQUEST_ERROR`, `UNREACHED` or `UNKNOWN`) makes
+`raiseForOutcome()` fail with `RefusedException`.
 
 ```java
 try {
@@ -310,8 +319,8 @@ The SDK retries a failed call at most `maxRetries` times (default `1`), only in 
 after the wait, and only on:
 
 - a refused connection, for any method;
-- no usable router node (`ApiUnavailableException`), as its last node's error would be, and for any method
-  when no node was tried;
+- no reachable API server (`ApiUnavailableException`), as its last connection error would be, and for any
+  method when none was tried;
 - a connection that broke off, gave no answer or was not made within 5 seconds, a 5xx from something other
   than the service, or a `500` from the service, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
@@ -338,10 +347,15 @@ Set `maxRetries(0)` to turn retries off.
 
 `fetch` and billing calls have separate timeouts, each covering the whole call with its retries and waits:
 
-- **`timeout`** (default 95 seconds) is for `fetch`. It must be at least 90 seconds, because the service may
-  spend up to 85 seconds on one request. Set it on the builder or per call on `FetchRequest`.
+- **`timeout`** (default 95 seconds) is for `fetch`, at least 90 seconds. Set it on the builder or per call on
+  `FetchRequest`.
 - **`billingTimeout`** (default 30 seconds) is for `billing()` calls. It is set on the builder only and can be
   any positive duration. `timeout` never changes it.
+
+The service may work on a request for up to 85 seconds. A client that hangs up earlier gets no page, and the
+request is still charged, so the `fetch` timeout cannot go below 90 seconds. The Java SDK has no way to cancel a
+call mid-request: it returns when the answer arrives or its timeout passes. Interrupting the calling thread ends a
+call only while it waits between attempts.
 
 A call that runs out of its own time throws `ApiTimeoutException`. Within that time, a `fetch` connect, TLS
 handshake included, has at most 5 seconds. A connection that fails earlier, for example when those 5 seconds
@@ -377,50 +391,27 @@ when the session moved to a new exit address: drop cookies and tokens tied to th
 if the site needs it. DoubleCrawl does not store cookies; send them in the headers of each call. Send a session's
 first call alone and wait for its answer; later calls can run in parallel. A session expires after 60 to 900 seconds idle, or 60 minutes after it began; the next call then reports `new`.
 
-## Router nodes
+## Connections
 
-The fetch API runs on several router nodes behind `api.doublecrawl.com`. `fetch` connects to them by address
-itself, instead of leaving the choice to the system's resolver:
+`fetch` spreads calls over several API servers behind `api.doublecrawl.com` and skips one that does not answer.
+Create one client and share it between threads: it remembers which servers answer and reuses its connections.
 
-- **Finding them.** The first call reads the hostname's IPv4 addresses through the client's `Dns` (by default
-  the system resolver, the hosts file included), waiting at most 5 seconds; after that the SDK asks a node for
-  the current list every 30 seconds, every 5 seconds while a node is left out or a call waits. A call starts
-  the refresh on a background daemon thread and does not wait for it. An address leaves the list after three
-  answers without it. While no address is known, calls go by hostname.
-- **Sessions.** Calls with the same session id go to the same node while it is usable; calls without one are
-  spread at random. A session also works on another node, so a move is not an error; the same node only lets the
-  service reuse what it holds for the session.
-- **Failures.** A node whose connection is refused, not made within 5 seconds (TLS handshake included), or fails
-  the TLS handshake is left out for 5 seconds, then 10, 20 and 60 while it keeps failing, and the call moves on
-  to the next node with the same request id: the first node never saw it. A connection that drops after the
-  request was sent, or a call that runs out of time, is not moved to another node, because the node may have
-  acted on it; it goes through the [retry rules](#retries). A move needs at least 90 seconds of the call's
-  timeout left: after a connect that took the full 5 seconds, the default 95-second timeout leaves less, and the
-  call throws `ApiUnavailableException`; a `timeout` of 100 seconds leaves room to move on.
-- **No usable node.** The call waits for one, at most 10 seconds and never so long that less than 90 seconds of
-  its timeout would be left (with the default 95-second timeout, about 5 seconds), then throws
-  `ApiUnavailableException`, whose `getCause()` is the last node's error.
-
-The certificate is always checked against the base URL's host, and `Host` is that host. The list of nodes, their
-health and the waiting calls belong to one client: create one client and share it between threads.
-
-Routing applies when `baseUrl` is `https` with a hostname (not an IP address or `localhost`). Calls go by
-hostname instead when the OkHttp client sends the base URL through a proxy: its `proxy(..)`, or a proxy its
+Pass `nodes(List.of())` to send every call by hostname, for a proxy or a custom TLS setup. Calls also go by
+hostname when the OkHttp client sends the base URL through a proxy: its `proxy(..)`, or a proxy its
 `proxySelector(..)` picks (by default the JVM's, which reads system properties such as `https.proxyHost` and
-`socksProxyHost`, not environment variables). The `nodes` option overrides the default:
+`socksProxyHost`, not environment variables). Billing calls always go by hostname.
 
 ```java
-// Only these nodes, never refreshed; also with an http:// base URL.
-DoubleCrawl pinned = DoubleCrawl.builder().nodes(List.of("192.0.2.10", "192.0.2.11")).build();
-// By hostname, as without routing.
 DoubleCrawl plain = DoubleCrawl.builder().nodes(List.of()).build();
 ```
 
-A proxy wins over `nodes`. Billing calls always go by hostname.
+When no server can be reached, `fetch` throws `ApiUnavailableException`; its `getCause()` is the last connection
+error.
 
 ## Billing
 
-`client.billing()` reads the account of the billing key. Credits are `long`s, timestamps are `Instant`s and
+`client.billing()` reads the account of the billing key, which you create on the
+[Keys page](https://app.doublecrawl.com/keys); the API key cannot. Credits are `long`s, timestamps are `Instant`s and
 days are `LocalDate`s in UTC. Values the service may leave out are `Optional`s, and lists are unmodifiable.
 
 | Method | Returns |
@@ -464,6 +455,10 @@ do {
 
 Billing errors map to the same classes as above (a bad billing key is an `AuthenticationException`); they carry
 no request id.
+
+## Development
+
+See [CONTRIBUTING.md](https://github.com/doubledata/doublecrawl-sdk/blob/main/CONTRIBUTING.md).
 
 ## License
 

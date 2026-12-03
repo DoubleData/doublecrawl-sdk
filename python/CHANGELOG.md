@@ -10,7 +10,7 @@
   checked when the client is built.
 - Safe retries: refused connections, broken connections and internal errors on `GET`/`HEAD`, and immediate
   retries the service asks for, always within the call's timeout.
-- Router nodes: `fetch` finds the service's router nodes, keeps a session on one node, leaves out a failing
+- Connections: `fetch` spreads calls over the service's API servers, keeps a session on one server, leaves out a failing
   node for a while, moves a call that reached no node to the next one, and waits briefly while none is usable;
   `nodes` option and `APIUnavailableError`. A `fetch` connect and its TLS handshake have 5 s each.
 - Billing API: `balance()`, `usage()`, `invoices()`, `keys()` and `agents()` as pydantic models, with credits

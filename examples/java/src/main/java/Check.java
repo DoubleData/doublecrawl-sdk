@@ -39,8 +39,8 @@ public final class Check {
         checks.put("missing page is absent", Check::missingPage);
         checks.put("session is kept", Check::session);
         checks.put("country is accepted", Check::country);
-        checks.put("router nodes: an unreachable node is passed over", Check::unreachableNode);
-        checks.put("router nodes off", Check::nodesOff);
+        checks.put("connections: an unreachable API server is passed over", Check::unreachableNode);
+        checks.put("connections: by hostname", Check::nodesOff);
         checks.put("local validation", Check::validation);
         checks.put("invalid api key", Check::invalidApiKey);
         checks.put("billing", Check::billing);

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Writes contract/nodes.json: router-node discovery, ordering and health cases every SDK replays.
+// Writes contract/nodes.json: API-server discovery, ordering and health cases every SDK replays.
 // Expected values come from the small reference model below; edit the inputs, re-run, commit.
 //   node scripts/gen-nodes-contract.mjs
 import { writeFileSync } from "node:fs";

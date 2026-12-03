@@ -40,8 +40,9 @@ fully typed, built on
 - [Retries](#retries)
 - [Timeouts](#timeouts)
 - [Sessions](#sessions)
-- [Router nodes](#router-nodes)
+- [Connections](#connections)
 - [Billing](#billing)
+- [Development](#development)
 
 ## Install
 
@@ -52,8 +53,9 @@ pip install doublecrawl
 Needs Python 3.9 or newer. The only dependencies are `httpx` and `pydantic` 2. The package ships type
 information (`py.typed`), so mypy and pyright check your calls.
 
-You need two keys from the [console](https://app.doublecrawl.com): an **API key** (`ddr_…`) to fetch pages and,
-if you read credits, usage or invoices from code, a **Billing API key** (`dcb_…`), called the billing key below.
+You need two keys, both created on the [console's Keys page](https://app.doublecrawl.com/keys): an **API key**
+(`ddr_…`) to fetch pages and, if you read credits, usage or invoices from code, a separate **Billing API key**
+(`dcb_…`), called the billing key below. The API key cannot read your balance.
 
 ## Quickstart
 
@@ -115,7 +117,7 @@ one client for many calls: it reuses its connections.
 
 To control the HTTP layer (proxies, limits, event hooks), pass your own `httpx.Client` or `httpx.AsyncClient`
 as `http_client`. You keep ownership of it: closing the DoubleCrawl client leaves it open. A client with a proxy,
-a mount or a transport of its own sends `fetch` by hostname (see [Router nodes](#router-nodes)).
+a mount or a transport of its own sends `fetch` by hostname (see [Connections](#connections)).
 
 ```python
 import httpx
@@ -159,7 +161,7 @@ with httpx.Client(transport=httpx.MockTransport(fake_service)) as http:
 | `billing_timeout` | | `30.0` | Seconds a whole billing call may take, retries included; any positive value |
 | `max_retries` | | `1` | How many times a failed call may be retried |
 | `http_client` | | a new one | An `httpx.Client` (`httpx.AsyncClient` for the async client) to send through |
-| `nodes` | | | IPv4 addresses of the router nodes `fetch` uses instead of finding them; `[]` sends by hostname. See [Router nodes](#router-nodes) |
+| `nodes` | | | `[]` sends every `fetch` by hostname. See [Connections](#connections) |
 
 An option wins over its environment variable. Keys are stripped of surrounding whitespace, and a blank key
 counts as not given. A missing key, or one that contains a control character, is not an error when you
@@ -230,12 +232,12 @@ service's verdict are separate:
 | `body` | `bytes` | The exact bytes of the body |
 | `text()` | `str` | The body as UTF-8; invalid bytes become `U+FFFD` instead of raising |
 | `json()` | `Any` | The body parsed as JSON |
-| `outcome` | `str` | `delivered`, `absent` (the page does not exist), or another value such as `refused` or `unreached`; new values may appear, so treat anything else as not delivered |
+| `outcome` | `Outcome` (a `str`) | `delivered`, `absent` (the page does not exist), or another value such as `refused` or `unreached`; new values may appear, so treat anything else as not delivered |
 | `request_id` | `str \| None` | Id of the call, to look it up in the console |
 | `final_url` | `str \| None` | URL the page came from after redirects, when reported |
 | `redirects` | `int \| None` | How many redirects were followed, when reported |
 | `session_id` | `str \| None` | The session the call used |
-| `session_state` | `str \| None` | `new`, `continued` or `rotated` |
+| `session_state` | `SessionState \| None` (a `str`) | `new`, `continued` or `rotated` |
 | `retry_after_ms` | `int \| None` | How long the service advises waiting before asking again |
 | `raise_for_outcome()` | `Page` | Returns the page when `delivered`; raises `AbsentError` or `RefusedError` otherwise |
 
@@ -255,28 +257,40 @@ with DoubleCrawl() as client:
 Every error the SDK raises is a `DoubleCrawlError`, except that `page.json()` raises `ValueError` for a body
 that is not JSON.
 
-| Class | When |
-| --- | --- |
-| `ValidationError` | A `fetch` argument was rejected locally; nothing was sent |
-| `ConfigurationError` | A key is missing, or a client option is invalid (see [Configuration](#configuration)) |
-| `APIConnectionError` | The service could not be reached, something other than the service answered (`status` is set then), or the Billing API answered with a body the SDK cannot read |
-| `APITimeoutError` | The call's timeout passed (a subclass of `APIConnectionError`) |
-| `APIUnavailableError` | No router node was usable; `__cause__` is the last node's error, if any (a subclass of `APIConnectionError`) |
-| `OutcomeError` | Raised by `page.raise_for_outcome()`; `err.page` is the page. Base of the two below |
-| `AbsentError` | The target says the page does not exist |
-| `RefusedError` | Any other outcome than `delivered` or `absent` |
-| `APIError` | The service answered with an error. Base of the classes below |
-| `BadRequestError` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried |
-| `AuthenticationError` | 401: the key is unknown or revoked |
-| `InsufficientCreditsError` | 402 `credits_exhausted`: no credits left |
-| `LimitReachedError` | Any other 402: the key's or agent's monthly credit limit is reached |
-| `PermissionDeniedError` | 403: the key may not do this |
-| `RateLimitError` | 429: too many requests |
-| `TargetUnreachedError` | 502 `target_unreached`: the target could not be reached |
-| `ServerError` | Any other 5xx |
+| Class | When | What to do |
+| --- | --- | --- |
+| `ValidationError` | A `fetch` argument was rejected locally; nothing was sent | Fix the argument the message names |
+| `ConfigurationError` | A key is missing, or a client option is invalid (see [Configuration](#configuration)) | Fix the option, or set the key the message names |
+| `APIConnectionError` | The service could not be reached, something other than the service answered (`status` is set then), or the Billing API answered with a body the SDK cannot read | Check connectivity to `api.doublecrawl.com`, retry later |
+| `APITimeoutError` | The call's timeout passed (a subclass of `APIConnectionError`) | Retry later; the request may have finished, so check the console's request logs first |
+| `APIUnavailableError` | No API server could be reached; `__cause__` is the last connection error, if any (a subclass of `APIConnectionError`) | Check connectivity to `api.doublecrawl.com`, retry later |
+| `OutcomeError` | Raised by `page.raise_for_outcome()`; `err.page` is the page. Base of the two below | The target's answer: the page is on the error |
+| `AbsentError` | The target says the page does not exist | The target's answer: the page is on the error |
+| `RefusedError` | Any other outcome than `delivered` or `absent` | The target's answer: the page is on the error |
+| `APIError` | The service answered with an error. Base of the classes below | Read the code and message; report the request id if it persists |
+| `BadRequestError` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried | Fix the request; the message says what is wrong |
+| `AuthenticationError` | 401: the key is unknown or revoked | Check the key, or create one at https://app.doublecrawl.com/keys |
+| `InsufficientCreditsError` | 402 `credits_exhausted`: no credits left | Top up at https://app.doublecrawl.com |
+| `LimitReachedError` | Any other 402: the key's or agent's monthly credit limit is reached | Raise the key's or agent's monthly limit in the console, or wait for next month |
+| `PermissionDeniedError` | 403: the key may not do this | Use a key that may do this |
+| `RateLimitError` | 429: too many requests | Wait `retry_after_ms`, then try again |
+| `TargetUnreachedError` | 502 `target_unreached`: the target could not be reached | Wait `retry_after_ms`, then try again |
+| `ServerError` | Any other 5xx | Retry later; report the request id if it persists |
 
 An `APIError` carries `status`, `code` (a stable machine-readable string, `"unknown"` when none was sent),
-`message`, `request_id` and `retry_after_ms`. Error messages never contain your keys.
+`message`, `request_id` and `retry_after_ms`. `str(err)` is the message followed by the status, code and request
+id, such as `no credits left (status 402, code credits_exhausted, request id 3f1c…)`; `repr(err)` also shows
+`retry_after_ms`. Error messages never contain your keys.
+
+`OutcomeError` exists only in the Python SDK: catch it to handle `AbsentError` and `RefusedError` alike. In the
+other SDKs, catch the two separately.
+
+**Request ids.** A retried call's request id ends in `.r1`: it identifies that attempt, and the console finds it.
+
+**Unreached, two ways.** When the service cannot reach the target at all, `fetch` fails with `TargetUnreachedError`
+(`502 target_unreached`): there is no page. A returned page whose `outcome` is anything other than `delivered` or
+`absent` (`refused`, `request_error`, `unreached` or a newer value) makes `raise_for_outcome()` fail with
+`RefusedError`.
 
 ```python
 from doublecrawl import APIError, DoubleCrawl, InsufficientCreditsError
@@ -298,8 +312,8 @@ The SDK retries a failed call at most `max_retries` times (default `1`), only in
 after the wait, and only on:
 
 - a refused connection or a failed TLS handshake, for any method; a rejected certificate is never retried;
-- no usable router node (`APIUnavailableError`), as its last node's error would be, and for any method when no
-  node was tried;
+- no reachable API server (`APIUnavailableError`), as its last connection error would be, and for any method
+  when none was tried;
 - a connection that broke off, gave no answer or was not made within 5 seconds, a 5xx from something other
   than the service, or a `500` from the service, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
@@ -324,10 +338,12 @@ Set `max_retries=0` to turn retries off.
 
 `fetch` and billing calls have separate timeouts, each covering the whole call with its retries and waits:
 
-- **`timeout`** (default 95 seconds) is for `fetch`. It must be at least 90 seconds, because the service may
-  spend up to 85 seconds on one request. Set it on the client or per call.
+- **`timeout`** (default 95 seconds) is for `fetch`, at least 90 seconds. Set it on the client or per call.
 - **`billing_timeout`** (default 30 seconds) is for `billing.*` calls. It is set on the client only and can be
   any positive number of seconds. `timeout` never changes it.
+
+The service may work on a request for up to 85 seconds. A client that hangs up earlier gets no page, and the
+request is still charged, so the `fetch` timeout cannot go below 90 seconds.
 
 A call that runs out of time raises `APITimeoutError`. Within that time, a `fetch` connect has at most 5 seconds
 and its TLS handshake another 5 seconds; one that is not done by then raises `APIConnectionError`. The async client enforces the deadline exactly. The
@@ -339,6 +355,25 @@ from doublecrawl import DoubleCrawl
 
 with DoubleCrawl(timeout=180, billing_timeout=10) as client:
     page = client.fetch("https://example.com/", timeout=240)
+```
+
+To stop waiting sooner, use the async client and `asyncio.wait_for`: the call is cancelled and `wait_for` raises
+`asyncio.TimeoutError`. A request the service already started is still charged. The sync client cannot be
+cancelled mid-call; it returns when the call ends or its `timeout` passes.
+
+```python
+import asyncio
+
+from doublecrawl import AsyncDoubleCrawl
+
+
+async def main() -> None:
+    async with AsyncDoubleCrawl() as client:
+        page = await asyncio.wait_for(client.fetch("https://example.com/"), timeout=30)
+        print(page.status)
+
+
+asyncio.run(main())
 ```
 
 ## Sessions
@@ -362,56 +397,30 @@ when the session moved to a new exit address: drop cookies and tokens tied to th
 if the site needs it. DoubleCrawl does not store cookies; send them in the headers of each call. Send a session's
 first call alone and wait for its answer; later calls can run in parallel. A session expires after 60 to 900 seconds idle, or 60 minutes after it began; the next call then reports `new`.
 
-## Router nodes
+## Connections
 
-The fetch API runs on several router nodes behind `api.doublecrawl.com`. `fetch` connects to them by address
-itself, instead of leaving the choice to the system's resolver:
+`fetch` spreads calls over several API servers behind `api.doublecrawl.com` and skips one that does not answer.
+Create one client and reuse it: it remembers which servers answer and reuses its connections. A `DoubleCrawl`
+client is safe to share between threads.
 
-- **Finding them.** The first call reads the hostname's IPv4 addresses through the system resolver (the hosts
-  file included), waiting at most 5 seconds; after that the SDK asks a node for the current list every 30
-  seconds, every 5 seconds while a node is left out or a call waits. A call starts the refresh (on a
-  background thread, or an asyncio task for `AsyncDoubleCrawl`) and does not wait for it. An address leaves
-  the list after three answers without it. While no address is known, calls go by hostname.
-- **Sessions.** Calls with the same `session_id` go to the same node while it is usable; calls without one are
-  spread at random. A session also works on another node, so a move is not an error; the same node only lets the
-  service reuse what it holds for the session.
-- **Failures.** A node whose connection is refused or not made within 5 seconds, or whose TLS handshake fails
-  or does not finish within another 5 seconds, is left out for 5 seconds, then 10, 20 and 60 while it keeps
-  failing, and the call moves on to the next node with the same request id: the first node never saw it. A
-  connection that drops after the request was sent, or a call that runs out of time, is not moved to another
-  node, because the node may have acted on it; it goes through the [retry rules](#retries). A move needs at
-  least 90 seconds of the call's timeout left: after a connect that took the full 5 seconds, the default
-  95-second timeout leaves less, and the call raises `APIUnavailableError`; a `timeout` of 100 leaves room to
-  move on.
-- **No usable node.** The call waits for one, at most 10 seconds and never so long that less than 90 seconds of
-  its timeout would be left (with the default 95-second timeout, about 5 seconds), then raises
-  `APIUnavailableError`, whose `__cause__` is the last node's error.
-
-The certificate is always checked against the base URL's host (its IP address when the base URL has one),
-never against a node's address, and `Host` is that host. The list of nodes, their health and the waiting calls
-belong to one client: create one client and reuse it. A `DoubleCrawl` client is safe to share between threads.
-
-Routing applies when `base_url` is `https` with a hostname (not an IP address or `localhost`). Calls go by
-hostname instead when the HTTP client sends through a proxy (`proxy=`, `mounts=`, or `HTTPS_PROXY`/`ALL_PROXY`
-read from the environment with `trust_env`; also for hosts that `NO_PROXY` excludes) or through a transport
-other than httpx's own (`httpx.MockTransport` included). An `http_client` shared by clients with different
-base URLs routes for the first of them only; the others go by hostname. The `nodes` option overrides the
-default:
+Pass `nodes=[]` to send every call by hostname, for a proxy or a custom TLS setup. Calls also go by hostname when
+the HTTP client sends through a proxy (`proxy=`, `mounts=`, or `HTTPS_PROXY`/`ALL_PROXY` read from the environment
+with `trust_env`) or through a transport other than httpx's own (`httpx.MockTransport` included). Billing calls
+always go by hostname.
 
 ```python
 from doublecrawl import DoubleCrawl
 
-# Only these nodes, never refreshed; also with an http:// base_url.
-pinned = DoubleCrawl(nodes=["192.0.2.10", "192.0.2.11"])
-# By hostname, as without routing.
 plain = DoubleCrawl(nodes=[])
 ```
 
-A proxy wins over `nodes`. Billing calls always go by hostname.
+When no server can be reached, `fetch` raises `APIUnavailableError`; its `__cause__` is the last connection
+error.
 
 ## Billing
 
-`client.billing` reads the account of the billing key. Results are frozen pydantic models with snake_case
+`client.billing` reads the account of the billing key, which you create on the
+[Keys page](https://app.doublecrawl.com/keys); the API key cannot. Results are frozen pydantic models with snake_case
 attributes. Credits are `int`s, timestamps are timezone-aware `datetime`s, and days are `date`s in UTC.
 `amount_cents` is in hundredths of the invoice currency's unit.
 
@@ -454,6 +463,10 @@ with DoubleCrawl() as client:
 
 Billing errors map to the same classes as above (a bad billing key is an `AuthenticationError`); they carry no
 request id.
+
+## Development
+
+See [CONTRIBUTING.md](https://github.com/doubledata/doublecrawl-sdk/blob/main/CONTRIBUTING.md).
 
 ## License
 

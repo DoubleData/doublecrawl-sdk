@@ -125,14 +125,14 @@ CHECKS = [
     # 192.0.2.1 is a documentation address that never answers; 100 s leaves room to move on
     # after its 5 s.
     (
-        "router nodes: an unreachable node is passed over",
+        "connections: an unreachable API server is passed over",
         unreachable_node_is_passed_over,
         {
             "nodes": ["192.0.2.1", *socket.gethostbyname_ex("api.doublecrawl.com")[2]],
             "timeout": 100,
         },
     ),
-    ("router nodes off", fetch_example, {"nodes": []}),
+    ("connections: by hostname", fetch_example, {"nodes": []}),
     ("local validation", local_validation, {}),
     ("invalid api key", invalid_api_key, {"api_key": "ddr_invalid"}),
     ("billing", billing, {}),

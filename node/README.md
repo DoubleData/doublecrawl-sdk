@@ -38,7 +38,7 @@ runtime dependencies.
 - [Retries](#retries)
 - [Timeouts and cancellation](#timeouts-and-cancellation)
 - [Sessions](#sessions)
-- [Router nodes](#router-nodes)
+- [Connections](#connections)
 - [Billing](#billing)
 - [Development](#development)
 
@@ -58,8 +58,9 @@ const { DoubleCrawl } = require('doublecrawl');   // CommonJS
 
 The typings use Node's global `Headers`, so TypeScript projects need `@types/node` (most already have it).
 
-You need two keys from the [console](https://app.doublecrawl.com): an **API key** (`ddr_…`) to fetch pages and,
-if you read credits, usage or invoices from code, a **Billing API key** (`dcb_…`), called the billing key below.
+You need two keys, both created on the [console's Keys page](https://app.doublecrawl.com/keys): an **API key**
+(`ddr_…`) to fetch pages and, if you read credits, usage or invoices from code, a separate **Billing API key**
+(`dcb_…`), called the billing key below. The API key cannot read your balance.
 
 ## Quickstart
 
@@ -104,7 +105,7 @@ console.log(`${balance.total} credits left`);
 | `timeoutMs` | | `95000` | Timeout of a whole `fetch` call, retries included; from `90000` to `2147483647` |
 | `billingTimeoutMs` | | `30000` | Timeout of a whole billing call, retries included; greater than `0`, at most `2147483647` |
 | `maxRetries` | | `1` | How many times a failed call may be retried |
-| `nodes` | | | IPv4 addresses of the router nodes `fetch` uses instead of finding them; `[]` sends by hostname. See [Router nodes](#router-nodes) |
+| `nodes` | | | `[]` sends every `fetch` by hostname. See [Connections](#connections) |
 
 An option wins over its environment variable. A key option must be a string or `null` (not set); keys are trimmed
 of surrounding whitespace, and a blank key counts as not set. The constructor checks the other options and throws
@@ -201,28 +202,37 @@ aborted call rejects with the signal's reason, and `page.json()` throws `SyntaxE
 If your app loads the package both through `import` and through `require`, each copy has its own error classes
 and `instanceof` fails across them; compare `err.name` instead.
 
-| Class | When |
-| --- | --- |
-| `ValidationError` | An argument of a call (URL, headers, body, ids, country, redirect, a per-call `timeoutMs`) was rejected; nothing was sent |
-| `ConfigurationError` | A client option is invalid (`timeoutMs`, `billingTimeoutMs`, `maxRetries`, `baseUrl`, `billingBaseUrl`, `nodes`; thrown by the constructor), or a key is missing or holds a control character when a call needs it |
-| `APIConnectionError` | The service could not be reached, something other than the service answered, or a billing answer had an unexpected shape (`status` is set for the last two) |
-| `APITimeoutError` | The call's timeout passed (extends `APIConnectionError`) |
-| `APIUnavailableError` | No router node was usable; `cause` is the last node's error, if any (extends `APIConnectionError`) |
-| `AbsentError`, `RefusedError` | Thrown by `page.raiseForOutcome()`; `err.page` is the page |
-| `APIError` | The service answered with an error. Base of the classes below |
-| `BadRequestError` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried |
-| `AuthenticationError` | 401: the key is unknown or revoked |
-| `InsufficientCreditsError` | 402 `credits_exhausted`: no credits left |
-| `LimitReachedError` | Any other 402: the key's or agent's monthly credit limit is reached |
-| `PermissionDeniedError` | 403: the key may not do this |
-| `RateLimitError` | 429: too many requests |
-| `TargetUnreachedError` | 502 `target_unreached`: the target could not be reached |
-| `ServerError` | Any other 5xx |
+| Class | When | What to do |
+| --- | --- | --- |
+| `ValidationError` | An argument of a call (URL, headers, body, ids, country, redirect, a per-call `timeoutMs`) was rejected; nothing was sent | Fix the argument the message names |
+| `ConfigurationError` | A client option is invalid (`timeoutMs`, `billingTimeoutMs`, `maxRetries`, `baseUrl`, `billingBaseUrl`, `nodes`; thrown by the constructor), or a key is missing or holds a control character when a call needs it | Fix the option, or set the key the message names |
+| `APIConnectionError` | The service could not be reached, something other than the service answered, or a billing answer had an unexpected shape (`status` is set for the last two) | Check connectivity to `api.doublecrawl.com`, retry later |
+| `APITimeoutError` | The call's timeout passed (extends `APIConnectionError`) | Retry later; the request may have finished, so check the console's request logs first |
+| `APIUnavailableError` | No API server could be reached; `cause` is the last connection error, if any (extends `APIConnectionError`) | Check connectivity to `api.doublecrawl.com`, retry later |
+| `AbsentError`, `RefusedError` | Thrown by `page.raiseForOutcome()`; `err.page` is the page | The target's answer: the page is on the error |
+| `APIError` | The service answered with an error. Base of the classes below | Read the code and message; report the request id if it persists |
+| `BadRequestError` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried | Fix the request; the message says what is wrong |
+| `AuthenticationError` | 401: the key is unknown or revoked | Check the key, or create one at https://app.doublecrawl.com/keys |
+| `InsufficientCreditsError` | 402 `credits_exhausted`: no credits left | Top up at https://app.doublecrawl.com |
+| `LimitReachedError` | Any other 402: the key's or agent's monthly credit limit is reached | Raise the key's or agent's monthly limit in the console, or wait for next month |
+| `PermissionDeniedError` | 403: the key may not do this | Use a key that may do this |
+| `RateLimitError` | 429: too many requests | Wait `retryAfterMs`, then try again |
+| `TargetUnreachedError` | 502 `target_unreached`: the target could not be reached | Wait `retryAfterMs`, then try again |
+| `ServerError` | Any other 5xx | Retry later; report the request id if it persists |
 
 An `APIError` carries `status`, `code` (a stable machine-readable string, `'unknown'` when none was sent),
 `message`, `requestId` and `retryAfterMs`. A `Retry-After` or `X-DD-Retry-After-Ms` header that is not a plain
 whole number (negative, signed, fractional, or too large to hold exactly) is ignored, and the other header still
-applies; `retryAfterMs` is `null` when neither gives a usable wait. Error messages never contain your keys.
+applies; `retryAfterMs` is `null` when neither gives a usable wait. Its `message` ends with the status, code and
+request id, such as `no credits left (status 402, code credits_exhausted, request id 3f1c…)`. Error messages
+never contain your keys.
+
+**Request ids.** A retried call's request id ends in `.r1`: it identifies that attempt, and the console finds it.
+
+**Unreached, two ways.** When the service cannot reach the target at all, `fetch` fails with `TargetUnreachedError`
+(`502 target_unreached`): there is no page. A returned page whose `outcome` is anything other than `delivered` or
+`absent` (`refused`, `request_error`, `unreached` or a newer value) makes `raiseForOutcome()` fail with
+`RefusedError`.
 
 ```js
 import { APIError, DoubleCrawl, InsufficientCreditsError } from 'doublecrawl';
@@ -249,8 +259,8 @@ The SDK retries a failed call at most `maxRetries` times (default `1`), only in 
 after the wait, and only on:
 
 - a refused connection, for any method;
-- no usable router node (`APIUnavailableError`), as its last node's error would be, and for any method when no
-  node was tried;
+- no reachable API server (`APIUnavailableError`), as its last connection error would be, and for any method
+  when none was tried;
 - a connection that broke off or gave no answer, a 5xx from something other than the service, or a `500`
   from the service, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
@@ -262,7 +272,7 @@ With the default 95-second timeout, a retry fits only when the first attempt fai
 a later failure is returned as an error. A `GET` or `HEAD` whose answer was lost may still have reached the
 target.
 
-A rejected certificate is never retried, also when it made every router node unusable and the call rejects
+A rejected certificate is never retried, also when it made every API server unusable and the call rejects
 with `APIUnavailableError` with it as `cause`. A retry carries the request id with `.r1`, `.r2`… appended.
 Everything else is returned or thrown as is, with `retryAfterMs` set when the service advises a wait, so you
 decide when to ask again.
@@ -278,15 +288,18 @@ Set `maxRetries: 0` to turn retries off.
 
 `fetch` and billing calls have separate timeouts, each covering the whole call with its retries and waits:
 
-- **`timeoutMs`** (default 95 seconds) is for `fetch`. It must be at least 90 seconds, because the service may
-  spend up to 85 seconds on one request. Set it on the client or per call.
+- **`timeoutMs`** (default 95 seconds) is for `fetch`, at least 90 seconds. Set it on the client or per call.
 - **`billingTimeoutMs`** (default 30 seconds) is for `billing.*` calls. It is set on the client only and can be
   any positive number of milliseconds. `timeoutMs` never changes it.
 
 Both are capped at 2147483647 ms, the longest a Node.js timer can wait.
 
-A call that runs out of time rejects with `APITimeoutError`. To cancel a fetch yourself, pass an
-`AbortSignal`; the call then rejects with the signal's reason. With `AbortSignal.timeout()` that reason is a
+The service may work on a request for up to 85 seconds. A client that hangs up earlier gets no page, and the
+request is still charged, so the `fetch` timeout cannot go below 90 seconds.
+
+A call that runs out of time rejects with `APITimeoutError`. To stop waiting sooner, pass an `AbortSignal` as
+`signal`; the call then rejects with the signal's reason. A request the service already started is still
+charged. With `AbortSignal.timeout()` that reason is a
 `DOMException` named `TimeoutError`, not an `APITimeoutError`.
 
 ```js
@@ -314,51 +327,28 @@ when the session moved to a new exit address: drop cookies and tokens tied to th
 if the site needs it. DoubleCrawl does not store cookies; send them in the headers of each call. Send a session's
 first call alone and wait for its answer; later calls can run in parallel. A session expires after 60 to 900 seconds idle, or 60 minutes after it began; the next call then reports `new`.
 
-## Router nodes
+## Connections
 
-The fetch API runs on several router nodes behind `api.doublecrawl.com`. `fetch` connects to them by address
-itself, instead of leaving the choice to the system's resolver:
+`fetch` spreads calls over several API servers behind `api.doublecrawl.com` and skips one that does not answer.
+Create one client and reuse it: it remembers which servers answer and keeps its connections open for the next
+call.
 
-- **Finding them.** The first call reads the hostname's IPv4 addresses (A records) from DNS, waiting at most 5
-  seconds; after that the SDK asks a node for the current list every 30 seconds, every 5 seconds while a node
-  is left out or a call waits. A call starts the refresh and does not wait for it. An address leaves the list
-  after three answers without it. While no address is known, calls go by hostname.
-- **Sessions.** Calls with the same `sessionId` go to the same node while it is usable; calls without one are
-  spread at random. A session also works on another node, so a move is not an error; the same node only lets the
-  service reuse what it holds for the session.
-- **Failures.** A node whose connection is refused, not made within 5 seconds (TLS handshake included), or
-  fails the TLS handshake is left out for 5 seconds, then 10, 20 and 60 while it keeps failing, and the call
-  moves on to the next node with the same request id: the first node never saw it. A connection that drops
-  after the request was sent, or a call that runs out of time, is not moved to another node, because the node
-  may have acted on it; it goes through the [retry rules](#retries). A move needs at least 90 seconds of the
-  call's timeout left: after a connect that took the full 5 seconds, the default 95-second timeout leaves
-  less, and the call rejects with `APIUnavailableError`; a `timeoutMs` of 100000 leaves room to move on.
-- **No usable node.** The call waits for one, at most 10 seconds and never so long that less than 90 seconds of
-  its timeout would be left (with the default 95-second timeout, about 5 seconds), then rejects with
-  `APIUnavailableError`, whose `cause` is the last node's error.
-
-The certificate is always checked against the base URL's host (its IP address when the base URL has one),
-never against a node's address, and `Host` is that host. The list of nodes, their health and the waiting calls
-belong to one client: create one client and reuse it. TLS options set on `https.globalAgent` (such as `ca`) do
-not apply to routed calls; pass `nodes: []` to keep them.
-
-Routing applies when `baseUrl` is `https` with a hostname (not an IP address or `localhost`). Calls go by
-hostname instead when Node.js sends them through a proxy (`NODE_USE_ENV_PROXY=1` or `--use-env-proxy` with
-`HTTPS_PROXY` set; hosts that `NO_PROXY` excludes too) or when `https.globalAgent` was replaced by another agent.
-The `nodes` option overrides the default:
+Pass `nodes: []` to send every call by hostname, for a proxy or a custom TLS setup: TLS options set on
+`https.globalAgent` (such as `ca`) apply only then. Calls also go by hostname when Node.js sends them through a
+proxy (`NODE_USE_ENV_PROXY=1` or `--use-env-proxy` with `HTTPS_PROXY` set) or when `https.globalAgent` was
+replaced by another agent. Billing calls always go by hostname.
 
 ```js
-// Only these nodes, never refreshed; also with an http:// baseUrl.
-const pinned = new DoubleCrawl({ nodes: ['192.0.2.10', '192.0.2.11'] });
-// By hostname, as without routing.
 const plain = new DoubleCrawl({ nodes: [] });
 ```
 
-A proxy wins over `nodes`. Billing calls always go by hostname.
+When no server can be reached, `fetch` rejects with `APIUnavailableError`; its `cause` is the last connection
+error.
 
 ## Billing
 
-`client.billing` reads the account of the billing key. Credits are plain `number`s (the SDK throws
+`client.billing` reads the account of the billing key, which you create on the
+[Keys page](https://app.doublecrawl.com/keys); the API key cannot. Credits are plain `number`s (the SDK throws
 `DoubleCrawlError` rather than round a value past `Number.MAX_SAFE_INTEGER`), timestamps are `Date`s, and days
 are `'YYYY-MM-DD'` strings in UTC.
 

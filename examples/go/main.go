@@ -115,7 +115,7 @@ func checks() []check {
 			}
 			return page.CheckOutcome()
 		}},
-		{"router nodes: an unreachable node is passed over", func(ctx context.Context, _ *doublecrawl.Client) error {
+		{"connections: an unreachable API server is passed over", func(ctx context.Context, _ *doublecrawl.Client) error {
 			ips, err := net.DefaultResolver.LookupHost(ctx, "api.doublecrawl.com")
 			if err != nil {
 				return err
@@ -142,7 +142,7 @@ func checks() []check {
 			}
 			return nil
 		}},
-		{"router nodes off", func(ctx context.Context, _ *doublecrawl.Client) error {
+		{"connections: by hostname", func(ctx context.Context, _ *doublecrawl.Client) error {
 			c, err := doublecrawl.New(doublecrawl.WithNodes())
 			if err != nil {
 				return err

@@ -57,7 +57,7 @@ const checks = [
     const page = await client.fetch('https://example.com/', { country: 'DE' });
     check(page.outcome === 'delivered', `outcome ${page.outcome}`);
   }],
-  ['router nodes: an unreachable node is passed over', async () => {
+  ['connections: an unreachable API server is passed over', async () => {
     // 192.0.2.1 is a documentation address that never answers; 100 s leaves room to move on after its 5 s.
     const nodes = ['192.0.2.1', ...(await dns.resolve4('api.doublecrawl.com'))];
     for (const sessionId of [undefined, `${sid}-nodes`]) {
@@ -65,7 +65,7 @@ const checks = [
       check(page.outcome === 'delivered', `outcome ${page.outcome}`);
     }
   }],
-  ['router nodes off', async () => {
+  ['connections: by hostname', async () => {
     const page = await new DoubleCrawl({ nodes: [] }).fetch('https://example.com/');
     check(page.outcome === 'delivered', `outcome ${page.outcome}`);
   }],

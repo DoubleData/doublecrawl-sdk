@@ -39,16 +39,18 @@ alone: no runtime dependencies.
 - [Retries](#retries)
 - [Timeouts](#timeouts)
 - [Sessions](#sessions)
-- [Router nodes](#router-nodes)
+- [Connections](#connections)
 - [Billing](#billing)
+- [Development](#development)
 
 ## Install
 
 Run `gem install doublecrawl` or, with Bundler, add `gem "doublecrawl"` to your `Gemfile`. Needs Ruby 3.0 or
 newer.
 
-You need two keys from the [console](https://app.doublecrawl.com): an **API key** (`ddr_…`) to fetch pages and,
-if you read credits, usage or invoices from code, a **Billing API key** (`dcb_…`), called the billing key below.
+You need two keys, both created on the [console's Keys page](https://app.doublecrawl.com/keys): an **API key**
+(`ddr_…`) to fetch pages and, if you read credits, usage or invoices from code, a separate **Billing API key**
+(`dcb_…`), called the billing key below. The API key cannot read your balance.
 
 ## Quickstart
 
@@ -90,7 +92,7 @@ puts "#{balance.total} credits left"
 | `timeout:` | | `95` | Seconds a whole `fetch` may take, retries included; at least `90` |
 | `billing_timeout:` | | `30` | Seconds a whole billing call may take, retries included; any finite positive number |
 | `max_retries:` | | `1` | How many times a failed call may be retried |
-| `nodes:` | | | IPv4 addresses of the router nodes `fetch` uses instead of finding them; `[]` sends by hostname. See [Router nodes](#router-nodes) |
+| `nodes:` | | | `[]` sends every `fetch` by hostname. See [Connections](#connections) |
 
 ```ruby
 require "doublecrawl"
@@ -112,12 +114,12 @@ number of at least 90, `billing_timeout:` is not a finite number above 0, `max_r
 of 0 or more, `nodes:` is not an `Array` of IPv4 addresses, or a key contains whitespace or control
 characters. Whitespace around a key is dropped first, so a key read from a file with a trailing newline works.
 
-A client can be shared across threads. The router-node state of a client (see [Router nodes](#router-nodes)) is
-guarded by a lock. Connections stay open after a call and are reused, by one call at a time, for later calls to
-the same router node and base URL: at most 8 idle ones each, none idle for more than 4 seconds, well under the
-router's 2-minute idle timeout. All clients in a process share them; a forked child starts without any. There is
-no method to close them: an expired one is closed by the next call, any left over by the router. A request that
-fails on a reused connection is not sent again on its own; the [retry rules](#retries) apply as to any other.
+A client can be shared across threads. Connections stay open after a call and are reused, by one call at a time,
+for later calls to the same API server and base URL: at most 8 idle ones each, none idle for more than 4 seconds,
+well under the server's idle timeout. All clients in a process share them; a forked child starts without any.
+There is no method to close them: an expired one is closed by the next call, any other is closed by the server. A
+request that fails on a reused connection is not sent again on its own; the [retry rules](#retries) apply as to
+any other.
 
 ## Fetching pages
 
@@ -174,12 +176,12 @@ status and the service's verdict are separate:
 | `body` | `String` | The exact bytes of the body (binary, frozen) |
 | `text` | `String` | The body as UTF-8; invalid bytes become `U+FFFD` instead of raising |
 | `json` | `Object` | The body parsed as JSON; raises `JSON::ParserError` when it is not JSON |
-| `outcome` | `String` or `nil` | The service's verdict as sent: `delivered`, `absent` (the page does not exist), or another value such as `refused` or `unreached`; new values may appear, so treat anything else as not delivered |
+| `outcome` | `String` or `nil` | The service's verdict as sent, one of the `Page::OUTCOME_*` constants: `delivered`, `absent` (the page does not exist), or another value such as `refused` or `unreached`; new values may appear, so treat anything else as not delivered |
 | `request_id` | `String` or `nil` | Id of the call, to look it up in the console |
 | `final_url` | `String` or `nil` | URL the page came from after redirects, when reported |
 | `redirects` | `Integer` or `nil` | How many redirects were followed, when reported |
 | `session_id` | `String` or `nil` | The session the call used |
-| `session_state` | `String` or `nil` | `new`, `continued` or `rotated` |
+| `session_state` | `String` or `nil` | `new`, `continued` or `rotated` (`Page::SESSION_*`) |
 | `retry_after_ms` | `Integer` or `nil` | How long the service advises waiting before asking again |
 | `raise_for_outcome` | `Page` | Returns the page when `delivered`; raises `AbsentError` for `absent`, `RefusedError` otherwise |
 
@@ -200,26 +202,35 @@ end
 Every error the SDK raises is a `DoubleCrawl::Error`, a `StandardError`; the one exception is `page.json`, which
 raises `JSON::ParserError` for a body that is not JSON. All classes live under `DoubleCrawl::`.
 
-| Class | When |
-| --- | --- |
-| `ValidationError` | An argument of a call was rejected locally; nothing was sent |
-| `ConfigurationError` | A key is missing, or a client option is invalid (see [Configuration](#configuration)) |
-| `APIConnectionError` | The service could not be reached, something other than the service answered (`status` is set then), or the Billing API answered with a body the SDK cannot read |
-| `APITimeoutError` | The call's timeout passed (a subclass of `APIConnectionError`) |
-| `APIUnavailableError` | No router node was usable; `cause` is the last node's error, if any (a subclass of `APIConnectionError`) |
-| `AbsentError`, `RefusedError` | Raised by `page.raise_for_outcome`; `e.page` is the page |
-| `APIError` | The service answered with an error. Base of the classes below |
-| `BadRequestError` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried out |
-| `AuthenticationError` | 401: the key is unknown or revoked |
-| `InsufficientCreditsError` | 402 `credits_exhausted`: no credits left |
-| `LimitReachedError` | Any other 402: the key's or agent's monthly credit limit is reached |
-| `PermissionDeniedError` | 403: the key may not do this |
-| `RateLimitError` | 429: too many requests |
-| `TargetUnreachedError` | 502 `target_unreached`: the target could not be reached |
-| `ServerError` | Any other 5xx |
+| Class | When | What to do |
+| --- | --- | --- |
+| `ValidationError` | An argument of a call was rejected locally; nothing was sent | Fix the argument the message names |
+| `ConfigurationError` | A key is missing, or a client option is invalid (see [Configuration](#configuration)) | Fix the option, or set the key the message names |
+| `APIConnectionError` | The service could not be reached, something other than the service answered (`status` is set then), or the Billing API answered with a body the SDK cannot read | Check connectivity to `api.doublecrawl.com`, retry later |
+| `APITimeoutError` | The call's timeout passed (a subclass of `APIConnectionError`) | Retry later; the request may have finished, so check the console's request logs first |
+| `APIUnavailableError` | No API server could be reached; `cause` is the last connection error, if any (a subclass of `APIConnectionError`) | Check connectivity to `api.doublecrawl.com`, retry later |
+| `AbsentError`, `RefusedError` | Raised by `page.raise_for_outcome`; `e.page` is the page | The target's answer: the page is on the error |
+| `APIError` | The service answered with an error. Base of the classes below | Read the code and message; report the request id if it persists |
+| `BadRequestError` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried out | Fix the request; the message says what is wrong |
+| `AuthenticationError` | 401: the key is unknown or revoked | Check the key, or create one at https://app.doublecrawl.com/keys |
+| `InsufficientCreditsError` | 402 `credits_exhausted`: no credits left | Top up at https://app.doublecrawl.com |
+| `LimitReachedError` | Any other 402: the key's or agent's monthly credit limit is reached | Raise the key's or agent's monthly limit in the console, or wait for next month |
+| `PermissionDeniedError` | 403: the key may not do this | Use a key that may do this |
+| `RateLimitError` | 429: too many requests | Wait `retry_after_ms`, then try again |
+| `TargetUnreachedError` | 502 `target_unreached`: the target could not be reached | Wait `retry_after_ms`, then try again |
+| `ServerError` | Any other 5xx | Retry later; report the request id if it persists |
 
 An `APIError` carries `status`, `code` (a stable machine-readable string, `"unknown"` when none was sent),
-`message`, `request_id` and `retry_after_ms`. Error messages and `inspect` never contain your keys.
+`message`, `request_id` and `retry_after_ms`. Its `message` ends with the status, code and request id, such as
+`no credits left (status 402, code credits_exhausted, request id 3f1c…)`. Error messages and `inspect` never
+contain your keys.
+
+**Request ids.** A retried call's request id ends in `.r1`: it identifies that attempt, and the console finds it.
+
+**Unreached, two ways.** When the service cannot reach the target at all, `fetch` fails with `TargetUnreachedError`
+(`502 target_unreached`): there is no page. A returned page whose `outcome` is anything other than `delivered` or
+`absent` (`refused`, `request_error`, `unreached` or a newer value) makes `raise_for_outcome` fail with
+`RefusedError`.
 
 ```ruby
 require "doublecrawl"
@@ -242,8 +253,8 @@ The SDK retries a failed call at most `max_retries:` times (default `1`), only i
 after the wait, and only on:
 
 - a refused connection, for any method;
-- no usable router node (`APIUnavailableError`), as its last node's error would be, and for any method when no
-  node was tried;
+- no reachable API server (`APIUnavailableError`), as its last connection error would be, and for any method
+  when none was tried;
 - a connection that broke off before the answer or was not made within 5 seconds, a 5xx from something other
   than the service, or a `500` from the service, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
@@ -268,10 +279,13 @@ Set `max_retries: 0` to turn retries off.
 
 `fetch` and billing calls have separate timeouts, each covering the whole call with its retries and waits:
 
-- **`timeout:`** (default 95 seconds) is for `fetch`. It must be at least 90 seconds, because the service may
-  spend up to 85 seconds on one request. Set it on the client or per call.
+- **`timeout:`** (default 95 seconds) is for `fetch`, at least 90 seconds. Set it on the client or per call.
 - **`billing_timeout:`** (default 30 seconds) is for `billing.*` calls. It is set on the client only and can be
   any positive number of seconds. `timeout:` never changes it.
+
+The service may work on a request for up to 85 seconds. A client that hangs up earlier gets no page, and the
+request is still charged, so the `fetch` timeout cannot go below 90 seconds. The Ruby SDK has no way to cancel a
+call: it returns when the answer arrives or its timeout passes.
 
 A call that runs out of time raises `DoubleCrawl::APITimeoutError`. Within that time, a `fetch` connect has at most
 5 seconds and its TLS handshake another 5 seconds; one that is not done by then raises `APIConnectionError`.
@@ -304,52 +318,28 @@ when the session moved to a new exit address: drop cookies and tokens tied to th
 if the site needs it. DoubleCrawl does not store cookies; send them in the headers of each call. Send a session's
 first call alone and wait for its answer; later calls can run in parallel. A session expires after 60 to 900 seconds idle, or 60 minutes after it began; the next call then reports `new`.
 
-## Router nodes
+## Connections
 
-The fetch API runs on several router nodes behind `api.doublecrawl.com`. `fetch` connects to them by address
-itself, instead of leaving the choice to the system's resolver:
+`fetch` spreads calls over several API servers behind `api.doublecrawl.com` and skips one that does not answer.
+Create one client and reuse it: it remembers which servers answer (see [Configuration](#configuration) for how
+connections are reused).
 
-- **Finding them.** The first call reads the hostname's IPv4 addresses (A records) from DNS, waiting at most 5
-  seconds; after that the SDK asks a node for the current list every 30 seconds, every 5 seconds while a node is
-  left out or a call waits. A call starts the refresh on a background thread and does not wait for it. An
-  address leaves the list after three answers without it. While no address is known, calls go by hostname.
-- **Sessions.** Calls with the same `session_id:` go to the same node while it is usable; calls without one are
-  spread at random. A session also works on another node, so a move is not an error; the same node only lets the
-  service reuse what it holds for the session.
-- **Failures.** A node whose connection is refused or not made within 5 seconds, or whose TLS handshake fails
-  or does not finish within another 5 seconds, is left out for 5 seconds, then 10, 20 and 60 while it keeps
-  failing, and the call moves on to the next node with the same request id: the first node never saw it. A
-  connection that drops after the request was sent, or a call that runs out of time, is not moved to another
-  node, because the node may have acted on it; it goes through the [retry rules](#retries). A move needs at least
-  90 seconds of the call's timeout left: after a connect that took the full 5 seconds, the default 95-second
-  timeout leaves less, and the call raises `APIUnavailableError`; a `timeout:` of 100 leaves room to move on.
-- **No usable node.** The call waits for one, at most 10 seconds and never so long that less than 90 seconds of
-  its timeout would be left (with the default 95-second timeout, about 5 seconds), then raises
-  `APIUnavailableError`, whose `cause` is the last node's error.
-
-The certificate is always checked against the base URL's host (its IP address when the base URL has one), never
-against a node's address, and `Host` is that host. The list of nodes, their health and the waiting calls belong
-to one client: create one client and reuse it.
-
-Routing applies when `base_url:` is `https` with a hostname (not an IP address or `localhost`). Calls go by
-hostname instead when `Net::HTTP` would send them through a proxy from the environment: `http_proxy`, which
-`Net::HTTP` reads for `https` URLs too, unless `no_proxy` excludes the host. The `nodes:` option overrides the
-default:
+Pass `nodes: []` to send every call by hostname, for a proxy or a custom TLS setup. Calls also go by hostname
+when `Net::HTTP` would send them through a proxy from the environment: `http_proxy`, which `Net::HTTP` reads for
+`https` URLs too, unless `no_proxy` excludes the host. Billing calls always go by hostname.
 
 ```ruby
 require "doublecrawl"
 
-# Only these nodes, never refreshed; also with an http:// base_url.
-pinned = DoubleCrawl::Client.new(nodes: ["192.0.2.10", "192.0.2.11"])
-# By hostname, as without routing.
 plain = DoubleCrawl::Client.new(nodes: [])
 ```
 
-A proxy wins over `nodes:`. Billing calls always go by hostname.
+When no server can be reached, `fetch` raises `APIUnavailableError`; its `cause` is the last connection error.
 
 ## Billing
 
-`client.billing` reads the account of the billing key. Results are frozen `Struct`s with snake_case
+`client.billing` reads the account of the billing key, which you create on the
+[Keys page](https://app.doublecrawl.com/keys); the API key cannot. Results are frozen `Struct`s with snake_case
 readers. Credits are `Integer`s, timestamps are `Time`s in UTC, and days are `Date`s (UTC days).
 
 | Method | Returns |
@@ -388,6 +378,10 @@ end
 
 Billing errors map to the same classes as above (a bad billing key is an `AuthenticationError`); they carry no
 request id.
+
+## Development
+
+See [CONTRIBUTING.md](https://github.com/doubledata/doublecrawl-sdk/blob/main/CONTRIBUTING.md).
 
 ## License
 

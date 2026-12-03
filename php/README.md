@@ -42,10 +42,11 @@ objects, typed exceptions, built on [Guzzle](https://docs.guzzlephp.org/).
 - [Retries](#retries)
 - [Timeouts](#timeouts)
 - [Sessions](#sessions)
-- [Router nodes](#router-nodes)
+- [Connections](#connections)
 - [Billing](#billing)
 - [Your own Guzzle client](#your-own-guzzle-client)
 - [Testing your code](#testing-your-code)
+- [Development](#development)
 
 ## Install
 
@@ -57,8 +58,9 @@ Needs PHP 8.1 or newer with the `json` and `zlib` extensions. It depends on `guz
 (and the PSR-7 interfaces it uses). With `ext-curl` installed (the usual case), Guzzle sends through curl.
 The key arguments carry `#[\SensitiveParameter]`, which keeps them out of exception traces from PHP 8.2 on.
 
-You need two keys from the [console](https://app.doublecrawl.com): an **API key** (`ddr_…`) to fetch pages and,
-if you read credits, usage or invoices from code, a **Billing API key** (`dcb_…`), called the billing key below.
+You need two keys, both created on the [console's Keys page](https://app.doublecrawl.com/keys): an **API key**
+(`ddr_…`) to fetch pages and, if you read credits, usage or invoices from code, a separate **Billing API key**
+(`dcb_…`), called the billing key below. The API key cannot read your balance.
 
 ## Quickstart
 
@@ -91,9 +93,8 @@ $balance = $client->billing->balance();
 echo "{$balance->total} credits left\n";
 ```
 
-Keep one client for many calls. On PHP 8.4 and later it keeps its connections open between calls and reuses them
-(see [Your own Guzzle client](#your-own-guzzle-client)); they close when the client object is freed, so there is
-nothing to close. It also holds what it knows about the router nodes (see [Router nodes](#router-nodes)).
+Keep one client for many calls (see [Connections](#connections)). Its connections close when the client object is
+freed, so there is nothing to close.
 
 ## Configuration
 
@@ -109,7 +110,7 @@ nothing to close. It also holds what it knows about the router nodes (see [Route
 | `billingTimeout` | | `30.0` | Seconds a whole billing call may take, retries included; more than `0` |
 | `maxRetries` | | `1` | How many times a failed call may be retried; `0` or more |
 | `httpClient` | | a new `GuzzleHttp\Client` | A `GuzzleHttp\ClientInterface` to send through, see [below](#your-own-guzzle-client) |
-| `nodes` | | | IPv4 addresses of the router nodes `fetch` uses instead of finding them; `[]` sends by hostname. See [Router nodes](#router-nodes) |
+| `nodes` | | | `[]` sends every `fetch` by hostname. See [Connections](#connections) |
 
 An argument wins over its environment variable. Environment variables are read from `$_ENV`, then `$_SERVER`,
 then `getenv()`, so keys loaded by a framework's `.env` loader are found. Surrounding whitespace is stripped
@@ -187,12 +188,12 @@ status and the service's verdict are separate. Properties are readonly.
 | `body` | `string` | The exact bytes of the body |
 | `text()` | `string` | The body as UTF-8; invalid bytes become `U+FFFD` instead of failing |
 | `json()` | `mixed` | The body parsed as JSON, objects as arrays; throws `JsonException` when it is not JSON |
-| `outcome` | `?string` | `delivered`, `absent` (the page does not exist), or another value such as `refused` or `unreached`; new values may appear, so treat anything else as not delivered |
+| `outcome` | `?string` | One of the `Page::OUTCOME_*` constants: `delivered`, `absent` (the page does not exist), or another value such as `refused` or `unreached`; new values may appear, so treat anything else as not delivered |
 | `requestId` | `string` | Id of the call, to look it up in the console |
 | `finalUrl` | `?string` | URL the page came from after redirects, when reported |
 | `redirects` | `?int` | How many redirects were followed, when reported |
 | `sessionId` | `?string` | The session the call used |
-| `sessionState` | `?string` | `new`, `continued` or `rotated` |
+| `sessionState` | `?string` | `new`, `continued` or `rotated` (`Page::SESSION_*`) |
 | `retryAfterMs` | `?int` | How long the service advises waiting before asking again |
 | `raiseForOutcome()` | `Page` | Returns the page when `delivered`; throws `AbsentException` or `RefusedException` otherwise |
 
@@ -215,27 +216,35 @@ Every exception the SDK throws is a `DoubleCrawl\Exception\DoubleCrawlException`
 `$page->json()`, which throws `JsonException` for a body that is not JSON. The classes live in the
 `DoubleCrawl\Exception` namespace.
 
-| Class | When |
-| --- | --- |
-| `ValidationException` | A `fetch` argument was rejected locally; nothing was sent |
-| `ConfigurationException` | A constructor argument, key or base URL is invalid (see [Configuration](#configuration)); or a call needs a key that is not set |
-| `ApiConnectionException` | The service could not be reached, something other than the service answered (`status` is set then), or the Billing API answered with a body the SDK cannot read |
-| `ApiTimeoutException` | The call's timeout passed (a subclass of `ApiConnectionException`) |
-| `ApiUnavailableException` | No router node was usable; `getPrevious()` is the last node's error, if any (a subclass of `ApiConnectionException`) |
-| `AbsentException`, `RefusedException` | Thrown by `$page->raiseForOutcome()`; `$e->page` is the page |
-| `ApiException` | The service answered with an error. Base of the classes below |
-| `BadRequestException` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried |
-| `AuthenticationException` | 401: the key is unknown or revoked |
-| `InsufficientCreditsException` | 402 `credits_exhausted`: no credits left |
-| `LimitReachedException` | Any other 402: the key's or agent's monthly credit limit is reached |
-| `PermissionDeniedException` | 403: the key may not do this |
-| `RateLimitException` | 429: too many requests |
-| `TargetUnreachedException` | 502 `target_unreached`: the target could not be reached |
-| `ServerException` | Any other 5xx |
+| Class | When | What to do |
+| --- | --- | --- |
+| `ValidationException` | A `fetch` argument was rejected locally; nothing was sent | Fix the argument the message names |
+| `ConfigurationException` | A constructor argument, key or base URL is invalid (see [Configuration](#configuration)); or a call needs a key that is not set | Fix the option, or set the key the message names |
+| `ApiConnectionException` | The service could not be reached, something other than the service answered (`status` is set then), or the Billing API answered with a body the SDK cannot read | Check connectivity to `api.doublecrawl.com`, retry later |
+| `ApiTimeoutException` | The call's timeout passed (a subclass of `ApiConnectionException`) | Retry later; the request may have finished, so check the console's request logs first |
+| `ApiUnavailableException` | No API server could be reached; `getPrevious()` is the last connection error, if any (a subclass of `ApiConnectionException`) | Check connectivity to `api.doublecrawl.com`, retry later |
+| `AbsentException`, `RefusedException` | Thrown by `$page->raiseForOutcome()`; `$e->page` is the page | The target's answer: the page is on the error |
+| `ApiException` | The service answered with an error. Base of the classes below | Read the code and message; report the request id if it persists |
+| `BadRequestException` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried | Fix the request; the message says what is wrong |
+| `AuthenticationException` | 401: the key is unknown or revoked | Check the key, or create one at https://app.doublecrawl.com/keys |
+| `InsufficientCreditsException` | 402 `credits_exhausted`: no credits left | Top up at https://app.doublecrawl.com |
+| `LimitReachedException` | Any other 402: the key's or agent's monthly credit limit is reached | Raise the key's or agent's monthly limit in the console, or wait for next month |
+| `PermissionDeniedException` | 403: the key may not do this | Use a key that may do this |
+| `RateLimitException` | 429: too many requests | Wait `retryAfterMs`, then try again |
+| `TargetUnreachedException` | 502 `target_unreached`: the target could not be reached | Wait `retryAfterMs`, then try again |
+| `ServerException` | Any other 5xx | Retry later; report the request id if it persists |
 
 An `ApiException` carries `status`, `errorCode` (a stable machine-readable string, `'unknown'` when none was
-sent; PHP reserves `getCode()` for an integer), `getMessage()`, `requestId` and `retryAfterMs`. Messages
-never contain your keys.
+sent; PHP reserves `getCode()` for an integer), `getMessage()`, `requestId` and `retryAfterMs`. Its message ends
+with the status, code and request id, such as `no credits left (status 402, code credits_exhausted, request id
+3f1c…)`. Messages never contain your keys.
+
+**Request ids.** A retried call's request id ends in `.r1`: it identifies that attempt, and the console finds it.
+
+**Unreached, two ways.** When the service cannot reach the target at all, `fetch` fails with
+`TargetUnreachedException` (`502 target_unreached`): there is no page. A returned page whose `outcome` is anything
+other than `delivered` or `absent` (`refused`, `request_error`, `unreached` or a newer value) makes
+`raiseForOutcome()` fail with `RefusedException`.
 
 ```php
 use DoubleCrawl\DoubleCrawl;
@@ -260,8 +269,8 @@ The SDK retries a failed call at most `maxRetries` times (default `1`), only in 
 after the wait, and only on:
 
 - a refused connection, for any method;
-- no usable router node (`ApiUnavailableException`), as its last node's error would be, and for any method when
-  no node was tried;
+- no reachable API server (`ApiUnavailableException`), as its last connection error would be, and for any method
+  when none was tried;
 - a connection that broke off, was not made in time or gave no answer, a 5xx from something other than the
   service, or a `500` from the service, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
@@ -286,10 +295,13 @@ Pass `maxRetries: 0` to turn retries off.
 
 `fetch` and billing calls have separate timeouts, each covering the whole call with its retries and waits:
 
-- **`timeout`** (default 95 seconds) is for `fetch`. It must be at least 90 seconds, because the service may
-  spend up to 85 seconds on one request. Set it on the client or per call.
+- **`timeout`** (default 95 seconds) is for `fetch`, at least 90 seconds. Set it on the client or per call.
 - **`billingTimeout`** (default 30 seconds) is for `$client->billing` calls. It is set on the client only and can
   be any positive number of seconds. `timeout` never changes it.
+
+The service may work on a request for up to 85 seconds. A client that hangs up earlier gets no page, and the
+request is still charged, so the `fetch` timeout cannot go below 90 seconds. PHP has no way to cancel a call: it
+returns when the answer arrives or its timeout passes.
 
 A call that runs out of time throws `ApiTimeoutException`. Within that time, a `fetch` connect, its TLS
 handshake included, has at most 5 seconds; one that is not done by then throws `ApiConnectionException`. With
@@ -324,57 +336,33 @@ when the session moved to a new exit address: drop cookies and tokens tied to th
 if the site needs it. DoubleCrawl does not store cookies; send them in the headers of each call. Send a session's
 first call alone and wait for its answer; later calls can run in parallel. A session expires after 60 to 900 seconds idle, or 60 minutes after it began; the next call then reports `new`.
 
-## Router nodes
+## Connections
 
-The fetch API runs on several router nodes behind `api.doublecrawl.com`. With `ext-curl`, `fetch` connects to
-them by address itself, instead of leaving the choice to the system's resolver:
+With `ext-curl`, `fetch` spreads calls over several API servers behind `api.doublecrawl.com` and skips one that
+does not answer. Create one client and reuse it, in a worker especially: it remembers which servers answer, and on
+PHP 8.4 or later with libcurl 7.80 or newer it keeps its connections open between calls and reuses them, each
+idle for at most 4 seconds, well under the server's idle timeout. Without `ext-curl`, calls go by hostname.
 
-- **Finding them.** The first call reads the hostname's IPv4 addresses (A records) from DNS, within the system
-  resolver's own time limits. After that a call asks one node for the current list before it sends, every 30
-  seconds, every 5 seconds while a node is left out or the call waits. That request has at most 2 seconds, and is
-  made only while the call has at least 92 seconds of its timeout left; otherwise a later call makes it. A script
-  that makes a few calls therefore uses the DNS addresses; a long-running worker follows the list. An address
-  leaves the list after three answers without it. While no address is known, calls go by hostname.
-- **Sessions.** Calls with the same `sessionId` go to the same node while it is usable; calls without one are
-  spread at random. A session also works on another node, so a move is not an error; the same node only lets the
-  service reuse what it holds for the session.
-- **Failures.** A node whose connection is refused, not made within 5 seconds (TLS handshake included), or
-  fails the TLS handshake is left out for 5 seconds, then 10, 20 and 60 while it keeps failing, and the call
-  moves on to the next node with the same request id: the first node never saw it. A connection that drops
-  after the request was sent, or a call that runs out of time, is not moved to another node, because the node
-  may have acted on it; it goes through the [retry rules](#retries). A move needs at least 90 seconds of the
-  call's timeout left: after a connect that took the full 5 seconds, the default 95-second timeout leaves
-  less, and the call throws `ApiUnavailableException`; a `timeout` of 100 leaves room to move on.
-- **No usable node.** The call waits for one, at most 10 seconds and never so long that less than 90 seconds of
-  its timeout would be left (with the default 95-second timeout, about 5 seconds), then throws
-  `ApiUnavailableException`, whose `getPrevious()` is the last node's error.
-
-The certificate is always checked against the base URL's host (its IP address when the base URL has one), never
-against a node's address, and `Host` is that host. The list of nodes and their health belong to one client
-object, and live as long as it does: in a worker, create one client and reuse it.
-
-Routing applies when `baseUrl` is `https` with a hostname (not an IP address or `localhost`). Calls go by
-hostname instead when the Guzzle client would not send them through curl as they are: see
-[Your own Guzzle client](#your-own-guzzle-client). They also go by hostname when a proxy applies: Guzzle's
-`proxy` option for the base URL's scheme, or `https_proxy`, `HTTPS_PROXY`, `all_proxy` or `ALL_PROXY` (for an
-`http://` base URL, `http_proxy` and `HTTP_PROXY`) in the environment, read with `getenv()` on every call, also
-when `no_proxy` would exclude the host. The `nodes` argument overrides the default:
+Pass `nodes: []` to send every call by hostname, for a proxy or a custom TLS setup. Calls also go by hostname
+when the Guzzle client would not send them through curl as they are (see
+[Your own Guzzle client](#your-own-guzzle-client)), or when a proxy applies: Guzzle's `proxy` option for the base
+URL's scheme, or `https_proxy`, `HTTPS_PROXY`, `all_proxy` or `ALL_PROXY` (for an `http://` base URL, `http_proxy`
+and `HTTP_PROXY`) in the environment. Billing calls always go by hostname.
 
 ```php
 use DoubleCrawl\DoubleCrawl;
 
-// Only these nodes, never refreshed; also with an http:// baseUrl.
-$pinned = new DoubleCrawl(nodes: ['192.0.2.10', '192.0.2.11']);
-// By hostname, as without routing.
 $plain = new DoubleCrawl(nodes: []);
 echo $plain->fetch('https://example.com/')->status, "\n"; // 200
 ```
 
-A proxy wins over `nodes`. Billing calls always go by hostname.
+When no server can be reached, `fetch` throws `ApiUnavailableException`; its `getPrevious()` is the last
+connection error.
 
 ## Billing
 
-`$client->billing` reads the account of the billing key. Results are readonly objects in the
+`$client->billing` reads the account of the billing key, which you create on the
+[Keys page](https://app.doublecrawl.com/keys); the API key cannot. Results are readonly objects in the
 `DoubleCrawl\Model` namespace. Credits are `int`s, timestamps are `DateTimeImmutable`s, and days are
 `DateTimeImmutable`s at midnight UTC.
 
@@ -438,23 +426,23 @@ The SDK sets these request options on every request, so the client's own values 
 `ext-curl` it also sets its own `curl` option array, which replaces one set on your client: `CURLOPT_RESOLVE`,
 proxy or certificate settings made through `curl` are dropped, so use Guzzle's `proxy`, `verify` and `cert`
 options instead. On PHP 8.4 and later with libcurl 7.80 or newer (for `CURLOPT_PREREQFUNCTION`) that array lets
-curl reuse a connection idle for at most 4 seconds, well under the router's 2-minute idle timeout, and stops curl
+curl reuse a connection idle for at most 4 seconds, well under the server's idle timeout, and stops curl
 from sending a request a second time on its own: where curl would send it again on a new connection after a
 reused one closed without an answer, the call throws `ApiConnectionException` instead, retried only under the
 [retry rules](#retries). Middleware that sends a request again through the same handler (Guzzle's
 `RetryMiddleware`, for example) fails with a connection error on PHP 8.4 and later; use the SDK's `maxRetries`
 instead.
 Earlier PHP versions and older libcurl cannot stop that second send, so there the array makes each request use a
-fresh connection. For a request to a router node the array also holds `CURLOPT_CONNECT_TO`, `fetch` sets
-`connect_timeout` (5 seconds), and a send on a connection to any other address than that node fails as a
-connection error instead of reaching another node.
+fresh connection. For a request to an API server the array also holds `CURLOPT_CONNECT_TO`, `fetch` sets
+`connect_timeout` (5 seconds), and a send on a connection to any other address than that server fails as a
+connection error instead of reaching another one.
 
-`fetch` sends to the [router nodes](#router-nodes) only through a `GuzzleHttp\Client` whose handler is one of
+`fetch` spreads calls over the [API servers](#connections) only through a `GuzzleHttp\Client` whose handler is one of
 Guzzle's curl handlers (`CurlHandler`, `CurlMultiHandler`, or Guzzle's default, which picks them), with no
 `proxy` for the base URL's scheme, no `stream` option and no `curl` option array of its own. Any other client, a
 `MockHandler` or the stream handler for example, sends by hostname. A `curl` array on the client is not merged:
 the SDK's own array replaces it as before, and the client sends by hostname. Middleware runs as usual; one that
-changes the `curl` request option can undo the node choice.
+changes the `curl` request option can undo the server choice.
 
 ## Testing your code
 
@@ -475,6 +463,10 @@ $mock = new MockHandler([
 $client = new DoubleCrawl(apiKey: 'ddr_test', httpClient: new Client(['handler' => HandlerStack::create($mock)]));
 echo $client->fetch('https://example.com/')->text(), "\n"; // <h1>Hi</h1>
 ```
+
+## Development
+
+See [CONTRIBUTING.md](https://github.com/doubledata/doublecrawl-sdk/blob/main/CONTRIBUTING.md).
 
 ## License
 

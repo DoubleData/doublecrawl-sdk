@@ -13,7 +13,7 @@
   retries the service asks for, always within the call's timeout.
 - Billing API: `balance()`, `usage()`, `invoices()`, `keys()` and `agents()`, as immutable types with `long`
   credits, `Instant` timestamps and `LocalDate` days, and retries on `429`/`503`.
-- Router nodes: `fetch` finds the service's router nodes, keeps a session on one node, leaves out a failing
+- Connections: `fetch` spreads calls over the service's API servers, keeps a session on one server, leaves out a failing
   node for a while, moves a call that reached no node to the next one, and waits briefly while none is usable;
   `nodes(List<String>)` option and `ApiUnavailableException`. A `fetch` connect, TLS handshake included, has 5 s.
 - Separate `timeout` (fetch, default 95 s) and `billingTimeout` (billing, default 30 s).

@@ -90,7 +90,7 @@ $checks = [
         $page = $client->fetch('https://example.com/', country: 'DE');
         check($page->outcome === 'delivered', 'outcome ' . $page->outcome);
     }],
-    ['router nodes: an unreachable node is passed over', function () use ($sid): void {
+    ['connections: an unreachable API server is passed over', function () use ($sid): void {
         // 192.0.2.1 is a documentation address that never answers; 100 s leaves room to move on after its 5 s.
         $nodes = ['192.0.2.1', ...array_column(dns_get_record('api.doublecrawl.com', DNS_A) ?: [], 'ip')];
         check(count($nodes) > 1, 'api.doublecrawl.com has no A record');
@@ -99,7 +99,7 @@ $checks = [
             check($page->outcome === 'delivered', 'outcome ' . $page->outcome);
         }
     }],
-    ['router nodes off', function (): void {
+    ['connections: by hostname', function (): void {
         $page = (new DoubleCrawl(nodes: []))->fetch('https://example.com/');
         check($page->outcome === 'delivered', 'outcome ' . $page->outcome);
     }],

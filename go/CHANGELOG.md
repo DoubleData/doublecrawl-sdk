@@ -10,7 +10,7 @@
   `ErrInsufficientCredits`, ...), mapped from the service's status and code.
 - Safe retries: refused connections, broken connections and internal errors on `GET`/`HEAD`, and immediate
   retries the service asks for, always within the call's timeout.
-- Router nodes: `Fetch` finds the service's router nodes, keeps a session on one node, leaves out a failing
+- Connections: `Fetch` spreads calls over the service's API servers, keeps a session on one server, leaves out a failing
   node for a while, moves a call that reached no node to the next one, and waits briefly while none is usable;
   `WithNodes` option and `KindUnavailable` / `ErrUnavailable`. A `Fetch` connect, TLS handshake included, has
   5 s.

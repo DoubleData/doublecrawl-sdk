@@ -55,8 +55,9 @@ library only.
 - [Retries](#retries)
 - [Timeouts and cancellation](#timeouts-and-cancellation)
 - [Sessions](#sessions)
-- [Router nodes](#router-nodes)
+- [Connections](#connections)
 - [Billing](#billing)
+- [Development](#development)
 
 ## Install
 
@@ -71,8 +72,9 @@ Needs Go 1.23 or newer and has no dependencies outside the standard library. The
 import doublecrawl "github.com/doubledata/doublecrawl-sdk/go"
 ```
 
-You need two keys from the [console](https://app.doublecrawl.com): an **API key** (`ddr_…`) to fetch pages and,
-if you read credits, usage or invoices from code, a **Billing API key** (`dcb_…`), called the billing key below.
+You need two keys, both created on the [console's Keys page](https://app.doublecrawl.com/keys): an **API key**
+(`ddr_…`) to fetch pages and, if you read credits, usage or invoices from code, a separate **Billing API key**
+(`dcb_…`), called the billing key below. The API key cannot read your balance.
 
 ## Quickstart
 
@@ -138,7 +140,7 @@ concurrent use; create one and share it.
 | `WithBillingTimeout(d)` | | `30 * time.Second` | Timeout of a whole billing call, retries included; any positive duration |
 | `WithMaxRetries(n)` | | `1` | How many times a failed call may be retried; `0` turns retries off |
 | `WithHTTPClient(hc)` | | a plain `*http.Client` | HTTP client for every call, for your own transport, proxy or TLS settings |
-| `WithNodes(ips...)` | | | IPv4 addresses of the router nodes `Fetch` uses instead of finding them; `WithNodes()` sends by hostname. See [Router nodes](#router-nodes) |
+| `WithNodes(ips...)` | | | `WithNodes()` sends every `Fetch` by hostname. See [Connections](#connections) |
 
 An option wins over its environment variable. Keys are used without surrounding whitespace, and an empty key
 counts as not given. A missing key is not an error when you create the client: the first call that needs it
@@ -207,12 +209,12 @@ the service's verdict are separate:
 | `Body` | `[]byte` | The exact bytes of the body |
 | `Text()` | `string` | The body as UTF-8; each invalid byte becomes `U+FFFD` |
 | `JSON(v any)` | `error` | Decodes the body as JSON into `v`; unknown fields are ignored |
-| `Outcome` | `string` | The service's verdict: `delivered`, `absent` (the page does not exist), or another value such as `refused` or `unreached`; new values may appear, so treat anything else as not delivered |
+| `Outcome` | `string` | The service's verdict, one of the `Outcome…` constants: `delivered`, `absent` (the page does not exist), or another value such as `refused` or `unreached`; new values may appear, so treat anything else as not delivered |
 | `RequestID` | `string` | Id of the call, to look it up in the console |
 | `FinalURL` | `string` | URL the page came from after redirects; empty when not reported |
 | `Redirects` | `*int` | How many redirects were followed; `nil` when not reported |
 | `SessionID` | `string` | The session the call used; empty without one |
-| `SessionState` | `string` | `new`, `continued` or `rotated`; empty without a session |
+| `SessionState` | `string` | `new`, `continued` or `rotated` (`SessionNew`, `SessionContinued`, `SessionRotated`); empty without a session |
 | `RetryAfter` | `*time.Duration` | How long the service advises waiting before asking again; `nil` when it gave no advice |
 | `CheckOutcome()` | `error` | `nil` when `delivered`; else an `*Error` of kind `KindAbsent` or `KindRefused` carrying the page |
 
@@ -233,27 +235,36 @@ if err := page.CheckOutcome(); errors.Is(err, doublecrawl.ErrAbsent) {
 Every error the SDK returns is a `*doublecrawl.Error`. Match it with `errors.Is` against a sentinel, or read
 its `Kind` after `errors.As`:
 
-| Kind | Sentinel | When |
-| --- | --- | --- |
-| `KindValidation` | `ErrValidation` | An argument of a call was rejected locally; nothing was sent |
-| `KindConfiguration` | `ErrConfiguration` | A key is missing (returned by the call that needs it), or a client option is invalid (returned by `New`), `WithNodes` included |
-| `KindConnection` | `ErrConnection` | The service could not be reached, something other than the service answered (`Status` is set then), or the Billing API answered with a body the SDK cannot read |
-| `KindTimeout` | `ErrTimeout` | The call's timeout passed; also matches `ErrConnection` |
-| `KindUnavailable` | `ErrUnavailable` | No router node was usable; `errors.Unwrap` gives the last node's error, if any; also matches `ErrConnection` |
-| `KindAbsent`, `KindRefused` | `ErrAbsent`, `ErrRefused` | Returned by `page.CheckOutcome()`; `Page` is the page |
-| `KindBadRequest` | `ErrBadRequest` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried |
-| `KindAuthentication` | `ErrAuthentication` | 401: the key is unknown or revoked |
-| `KindInsufficientCredits` | `ErrInsufficientCredits` | 402 `credits_exhausted`: no credits left |
-| `KindLimitReached` | `ErrLimitReached` | Any other 402: the key's or agent's monthly credit limit is reached |
-| `KindPermissionDenied` | `ErrPermissionDenied` | 403: the key may not do this |
-| `KindRateLimit` | `ErrRateLimit` | 429: too many requests |
-| `KindTargetUnreached` | `ErrTargetUnreached` | 502 `target_unreached`: the target could not be reached |
-| `KindServer` | `ErrServer` | Any other 5xx |
-| `KindAPI` | `ErrAPI` | Any other error status. `ErrAPI` also matches every kind from `KindBadRequest` to `KindServer` |
+| Kind | Sentinel | When | What to do |
+| --- | --- | --- | --- |
+| `KindValidation` | `ErrValidation` | An argument of a call was rejected locally; nothing was sent | Fix the argument the message names |
+| `KindConfiguration` | `ErrConfiguration` | A key is missing (returned by the call that needs it), or a client option is invalid (returned by `New`), `WithNodes` included | Fix the option, or set the key the message names |
+| `KindConnection` | `ErrConnection` | The service could not be reached, something other than the service answered (`Status` is set then), or the Billing API answered with a body the SDK cannot read | Check connectivity to `api.doublecrawl.com`, retry later |
+| `KindTimeout` | `ErrTimeout` | The call's timeout passed; also matches `ErrConnection` | Retry later; the request may have finished, so check the console's request logs first |
+| `KindUnavailable` | `ErrUnavailable` | No API server could be reached; `errors.Unwrap` gives the last connection error, if any; also matches `ErrConnection` | Check connectivity to `api.doublecrawl.com`, retry later |
+| `KindAbsent`, `KindRefused` | `ErrAbsent`, `ErrRefused` | Returned by `page.CheckOutcome()`; `Page` is the page | The target's answer: the page is on the error |
+| `KindBadRequest` | `ErrBadRequest` | 400, 404, 405, 408, 413 or 422: the request is malformed or cannot be carried | Fix the request; the message says what is wrong |
+| `KindAuthentication` | `ErrAuthentication` | 401: the key is unknown or revoked | Check the key, or create one at https://app.doublecrawl.com/keys |
+| `KindInsufficientCredits` | `ErrInsufficientCredits` | 402 `credits_exhausted`: no credits left | Top up at https://app.doublecrawl.com |
+| `KindLimitReached` | `ErrLimitReached` | Any other 402: the key's or agent's monthly credit limit is reached | Raise the key's or agent's monthly limit in the console, or wait for next month |
+| `KindPermissionDenied` | `ErrPermissionDenied` | 403: the key may not do this | Use a key that may do this |
+| `KindRateLimit` | `ErrRateLimit` | 429: too many requests | Wait `RetryAfter`, then try again |
+| `KindTargetUnreached` | `ErrTargetUnreached` | 502 `target_unreached`: the target could not be reached | Wait `RetryAfter`, then try again |
+| `KindServer` | `ErrServer` | Any other 5xx | Retry later; report the request id if it persists |
+| `KindAPI` | `ErrAPI` | Any other error status. `ErrAPI` also matches every kind from `KindBadRequest` to `KindServer` | Read the code and message; report the request id if it persists |
 
 An `*Error` carries `Status`, `Code` (a stable machine-readable string, `"unknown"` when none was sent),
 `Message`, `RequestID` and `RetryAfter`, a `*time.Duration` (`nil` when the service gave no advice). For
-connection and timeout errors, `errors.Unwrap` gives the transport error. Error messages never contain your keys.
+connection and timeout errors, `errors.Unwrap` gives the transport error. `Error()` is the message followed by the
+status, code and request id, such as `doublecrawl: no credits left (status 402, code credits_exhausted, request id
+3f1c…)`. Error messages never contain your keys.
+
+**Request ids.** A retried call's request id ends in `.r1`: it identifies that attempt, and the console finds it.
+
+**Unreached, two ways.** When the service cannot reach the target at all, `fetch` fails with a
+`KindTargetUnreached` error (`502 target_unreached`): there is no page. A returned page whose `Outcome` is anything
+other than `delivered` or `absent` (`refused`, `request_error`, `unreached` or a newer value) makes
+`CheckOutcome()` fail with a `KindRefused` error.
 
 ```go
 _, err = client.Fetch(ctx, "https://example.com/", nil)
@@ -281,8 +292,8 @@ The SDK retries a failed call at most `WithMaxRetries` times (default `1`), only
 after the wait, and only on:
 
 - a refused connection, for any method;
-- no usable router node (`KindUnavailable`) when the last node's error would be retried by these rules, or when
-  no node was tried;
+- no reachable API server (`KindUnavailable`) when the last connection error would be retried by these rules, or
+  when none was tried;
 - a connection that broke off or gave no answer, a 5xx from something other than the service, or a `500`
   from the service, for `GET` and `HEAD` only;
 - a `502 target_unreached` that the service marks for an immediate retry, for any method.
@@ -295,7 +306,7 @@ a later failure is returned as an error. A `GET` or `HEAD` whose answer was lost
 target.
 
 A setup error (a certificate the client rejects, or a server that does not speak TLS on an `https` base URL)
-is never retried, also when it made every router node unusable and the call returns `KindUnavailable` with it
+is never retried, also when it made every API server unusable and the call returns `KindUnavailable` with it
 under `errors.Unwrap`. A retry carries the request id with `.r1`, `.r2`… appended. Everything else is returned
 as is, with `RetryAfter` set when the service advises a wait, so you decide when to ask again. Advice that is
 negative, not a whole number, or too large is ignored, as if none were given.
@@ -310,14 +321,24 @@ Use `WithMaxRetries(0)` to turn retries off.
 
 `Fetch` and billing calls have separate timeouts, each covering the whole call with its retries and waits:
 
-- **`WithTimeout`** (default 95 seconds) is for `Fetch`. It must be at least 90 seconds, because the service
-  may spend up to 85 seconds on one request. Set it on the client, or per call with `FetchOptions.Timeout`.
+- **`WithTimeout`** (default 95 seconds) is for `Fetch`, at least 90 seconds. Set it on the client, or per call
+  with `FetchOptions.Timeout`.
 - **`WithBillingTimeout`** (default 30 seconds) is for `Billing()` calls. It is set on the client only and can
   be any positive duration. `WithTimeout` never changes it.
 
-Every call also honours its `ctx`: whichever of the context and the timeout ends first ends the call. A call
-that runs out of time returns a `KindTimeout` error. When you cancel `ctx`, during a request or a wait between
-retries, the call returns a `KindConnection` error for which `errors.Is(err, context.Canceled)` is true.
+The service may work on a request for up to 85 seconds. A client that hangs up earlier gets no page, and the
+request is still charged, so the `fetch` timeout cannot go below 90 seconds.
+
+Every call also honours its `ctx`: whichever of the context and the timeout ends first ends the call, so use
+`ctx` to stop waiting sooner. A request the service already started is still charged. A call that runs out of
+time returns a `KindTimeout` error. When you cancel `ctx`, during a request or a wait between retries, the call
+returns a `KindConnection` error for which `errors.Is(err, context.Canceled)` is true.
+
+```go
+ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+defer cancel()
+page, err := client.Fetch(ctx, "https://example.com/", nil)
+```
 
 ## Sessions
 
@@ -344,55 +365,28 @@ when the session moved to a new exit address: drop cookies and tokens tied to th
 if the site needs it. DoubleCrawl does not store cookies; send them in the headers of each call. Send a session's
 first call alone and wait for its answer; later calls can run in parallel. A session expires after 60 to 900 seconds idle, or 60 minutes after it began; the next call then reports `new`.
 
-## Router nodes
+## Connections
 
-The fetch API runs on several router nodes behind `api.doublecrawl.com`. `Fetch` connects to them by address
-itself, instead of leaving the choice to the system's resolver:
+`Fetch` spreads calls over several API servers behind `api.doublecrawl.com` and skips one that does not answer.
+Create one `*Client` and share it: it remembers which servers answer and reuses its connections.
 
-- **Finding them.** The first call reads the hostname's IPv4 addresses through the system resolver (the hosts
-  file included), waiting at most 5 seconds; after that the SDK asks a node for the current list every 30
-  seconds, every 5 seconds while a node is left out or a call waits. A call starts the refresh in a goroutine
-  and does not wait for it. An address leaves the list after three answers without it. While no address is
-  known, calls go by hostname.
-- **Sessions.** Calls with the same `SessionID` go to the same node while it is usable; calls without one are
-  spread at random. A session also works on another node, so a move is not an error; the same node only lets the
-  service reuse what it holds for the session.
-- **Failures.** A node whose connection is refused, not made within 5 seconds (TLS handshake included), or
-  fails the TLS handshake is left out for 5 seconds, then 10, 20 and 60 while it keeps failing, and the call
-  moves on to the next node with the same request id: the first node never saw it. A connection that drops
-  after the request was sent, or a call that runs out of time, is not moved to another node, because the node
-  may have acted on it; it goes through the [retry rules](#retries). A move needs at least 90 seconds of the
-  call's timeout left: after a connect that took the full 5 seconds, the default 95-second timeout leaves
-  less, and the call returns a `KindUnavailable` error; a `WithTimeout(100 * time.Second)` leaves room to move
-  on.
-- **No usable node.** The call waits for one, at most 10 seconds and never so long that less than 90 seconds of
-  its timeout would be left (with the default 95-second timeout, about 5 seconds), then returns a
-  `KindUnavailable` error, whose `errors.Unwrap` is the last node's error.
-
-The certificate is always checked against the base URL's host, and `Host` is that host. The list of nodes,
-their health and the waiting calls belong to one `*Client`: create one client and share it.
-
-Routing applies when the base URL is `https` with a hostname (not an IP address or `localhost`). A connection
-that is not made within 5 seconds fails also when a call goes by hostname, unless the client's `Transport`
-(`http.DefaultTransport` when it has none) is not an `*http.Transport`: that one keeps its own limits. Calls
-go by hostname instead when the client's transport sends the base URL through a proxy (its `Proxy` function,
-by default `http.ProxyFromEnvironment`, returns one when `New` runs), or when `WithHTTPClient` gives a client
-whose `Transport` is not an `*http.Transport` or one that dials TLS itself (`DialTLSContext`). An
-`*http.Transport` of yours keeps routing: the SDK uses a copy of it per node, with your dialer, settings and
-TLS configuration. `WithNodes` overrides the default:
+Use `WithNodes()` to send every call by hostname, for a proxy or a custom TLS setup. Calls also go by hostname
+when the client's transport sends the base URL through a proxy (its `Proxy` function, by default
+`http.ProxyFromEnvironment`), or when `WithHTTPClient` gives a client whose `Transport` is not an
+`*http.Transport` or dials TLS itself (`DialTLSContext`). An `*http.Transport` of yours keeps your dialer,
+settings and TLS configuration. Billing calls always go by hostname.
 
 ```go
-// Only these nodes, never refreshed; also with an http:// base URL.
-pinned, err := doublecrawl.New(doublecrawl.WithNodes("192.0.2.10", "192.0.2.11"))
-// By hostname, as without routing.
 plain, err := doublecrawl.New(doublecrawl.WithNodes())
 ```
 
-A proxy wins over `WithNodes`. Billing calls always go by hostname.
+When no server can be reached, `Fetch` returns a `KindUnavailable` error; `errors.Unwrap` gives the last
+connection error.
 
 ## Billing
 
-`client.Billing()` reads the account of the billing key. Credits are `int64`, timestamps are `time.Time`
+`client.Billing()` reads the account of the billing key, which you create on the
+[Keys page](https://app.doublecrawl.com/keys); the API key cannot. Credits are `int64`, timestamps are `time.Time`
 (`*time.Time` when they may be absent), and days are `time.Time` values at midnight UTC.
 
 | Method | Returns |
@@ -443,6 +437,10 @@ for {
 
 Billing errors map to the same kinds as above (a bad billing key is `KindAuthentication`); they carry no
 request id.
+
+## Development
+
+See [CONTRIBUTING.md](https://github.com/doubledata/doublecrawl-sdk/blob/main/CONTRIBUTING.md).
 
 ## License
 
