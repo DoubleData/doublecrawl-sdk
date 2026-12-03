@@ -183,7 +183,7 @@ final class DoubleCrawl
                 $response->getHeaderLine('X-DD-Session-State') === 'rotated' => false,
                 // "Now" is the service's own X-DD-Retry-After-Ms: 0; a bare Retry-After: 0 is not.
                 $failure instanceof TargetUnreachedException => Transport::intHeader($response, 'X-DD-Retry-After-Ms') === 0,
-                default => $idempotent && $status === 500 && $failure->errorCode === 'internal_error',
+                default => $idempotent && $status === 500,
             }, $deadline);
         }
     }

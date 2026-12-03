@@ -81,6 +81,15 @@ final class RetryTest extends TestCase
         }
     }
 
+    public function testRetryAnyServiceInternalError(): void
+    {
+        $client = $this->client([self::routerError(500, 'unknown'), self::target()], maxRetries: 1);
+
+        $client->fetch('https://example.com/');
+
+        self::assertCount(2, $this->history);
+    }
+
     public function testNoRetryBareRetryAfterZero(): void
     {
         $answer = self::routerError(502, 'target_unreached')->withHeader('Retry-After', '0');
