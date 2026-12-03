@@ -428,6 +428,22 @@ class DoubleCrawlTest {
     }
 
     @Test
+    void testEmptyErrorCodeIsUnknown() {
+        for (String body : new String[] {"{\"code\":\"\"}", "{}", "not json"}) {
+            server.enqueue(
+                    new MockResponse()
+                            .setResponseCode(401)
+                            .addHeader("X-DD-Answered-By", "double-router")
+                            .setBody(body));
+            AuthenticationException e =
+                    assertThrows(
+                            AuthenticationException.class,
+                            () -> client.fetch("https://example.com/"));
+            assertEquals("unknown", e.code(), body);
+        }
+    }
+
+    @Test
     void testErrorTextHasNoKey() {
         server.enqueue(
                 new MockResponse()

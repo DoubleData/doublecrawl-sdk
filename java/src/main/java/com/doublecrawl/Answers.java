@@ -160,7 +160,7 @@ final class Answers {
         if (retryAfterMs == null) {
             retryAfterMs = retryAfterSecondsInMs(response.header("Retry-After"));
         }
-        if (code == null) {
+        if (code == null || code.isEmpty()) {
             code = "unknown";
         }
         return apiError(
