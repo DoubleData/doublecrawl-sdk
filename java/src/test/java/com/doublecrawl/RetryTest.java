@@ -84,6 +84,19 @@ class RetryTest {
     }
 
     @Test
+    void testRetryAnyService500GetOnce() {
+        server.enqueue(
+                new MockResponse()
+                        .setResponseCode(500)
+                        .addHeader("X-DD-Answered-By", "double-router")
+                        .setBody("{\"code\":\"something_new\"}"));
+        server.enqueue(delivered());
+
+        assertEquals("ok", client.fetch("https://example.com/").text());
+        assertEquals(2, server.getRequestCount());
+    }
+
+    @Test
     void testNoRetryInternalErrorPost() {
         server.enqueue(internalError());
         server.enqueue(delivered());

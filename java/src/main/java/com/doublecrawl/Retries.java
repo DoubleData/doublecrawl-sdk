@@ -83,7 +83,7 @@ final class Retries {
         }
         if (failure instanceof ServerException) {
             ServerException e = (ServerException) failure;
-            return idempotent && e.status() == 500 && "internal_error".equals(e.code());
+            return idempotent && e.status() == 500;
         }
         if (failure instanceof ApiTimeoutException
                 || !(failure instanceof ApiConnectionException)) {
