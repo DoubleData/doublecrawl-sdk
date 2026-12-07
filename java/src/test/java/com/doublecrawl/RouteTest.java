@@ -345,6 +345,9 @@ class RouteTest {
 
     /** Makes a refresh due, starts it with a call, and waits for it to end. */
     private static void refreshAgain(Route route) throws Exception {
+        // send returns once it knows a node, possibly before the refresh it started finishes and
+        // stamps lastRefresh, which would overwrite the backdating below.
+        awaitRefreshed(route);
         synchronized (route) {
             route.nodes.lastRefresh = Route.now() - NodeSet.STEADY_REFRESH_MS;
         }
