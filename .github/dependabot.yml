@@ -34,7 +34,8 @@ updates:
       interval: weekly
     versioning-strategy: lockfile-only
   # Gradle has no lockfile-only. okhttp and jackson are the floors users get; majors of the rest
-  # need a newer Java than the JDK 11 floor (JUnit 6 needs 17) or change the build.
+  # need a newer Java than the JDK 11 floor (JUnit 6 needs 17) or change the build. The publish
+  # plugin past 0.34 needs Gradle on Java 17, and the floor job runs Gradle on 11.
   - package-ecosystem: gradle
     directory: /java
     schedule:
@@ -42,17 +43,22 @@ updates:
     ignore:
       - dependency-name: com.squareup.okhttp3:*
       - dependency-name: com.fasterxml.jackson*
+      - dependency-name: com.vanniktech*
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
     groups:
       java:
         patterns: ["*"]
+  # The example builds java/ too, so the same floors apply here.
   - package-ecosystem: gradle
     directory: /examples/java
     schedule:
       interval: weekly
     ignore:
       - dependency-name: com.doublecrawl:doublecrawl
+      - dependency-name: com.squareup.okhttp3:*
+      - dependency-name: com.fasterxml.jackson*
+      - dependency-name: com.vanniktech*
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
     groups:
