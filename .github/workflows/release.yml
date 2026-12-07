@@ -132,10 +132,15 @@ jobs:
           persist-credentials: false
       - name: Push php/ and tag it
         env:
-          SPLIT_TOKEN: ${{ secrets.PHP_SPLIT_TOKEN }}
+          # Deploy key with write access on doublecrawl-sdk-php only.
+          SPLIT_KEY: ${{ secrets.PHP_SPLIT_KEY }}
         run: |
           version="$(jq -r .php .release-please-manifest.json)"
           git subtree split --prefix php -b php-split
-          remote="https://x-access-token:${SPLIT_TOKEN}@github.com/doubledata/doublecrawl-sdk-php.git"
+          key="$RUNNER_TEMP/php-split-key"
+          printf '%s\n' "$SPLIT_KEY" > "$key" && chmod 600 "$key"
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$RUNNER_TEMP/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
+          remote="git@github.com:DoubleData/doublecrawl-sdk-php.git"
           git push "$remote" php-split:refs/heads/main
           git push "$remote" "php-split:refs/tags/v${version}"
