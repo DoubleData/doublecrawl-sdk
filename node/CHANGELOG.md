@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- Published as `@doublecrawl/sdk`, with npm provenance.
+
 ## 0.1.0
 
 First release.
