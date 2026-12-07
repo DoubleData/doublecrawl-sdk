@@ -2,8 +2,8 @@
 
 # DoubleCrawl for Node.js
 
-[![npm](https://img.shields.io/npm/v/doublecrawl?color=2f6feb)](https://www.npmjs.com/package/doublecrawl)
-[![Node.js](https://img.shields.io/node/v/doublecrawl?color=555)](https://www.npmjs.com/package/doublecrawl)
+[![npm](https://img.shields.io/npm/v/@doublecrawl/sdk?color=2f6feb)](https://www.npmjs.com/package/@doublecrawl/sdk)
+[![Node.js](https://img.shields.io/node/v/@doublecrawl/sdk?color=555)](https://www.npmjs.com/package/@doublecrawl/sdk)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4c1)](https://github.com/doubledata/doublecrawl-sdk/blob/main/LICENSE)
 
 [Website](https://doublecrawl.com) · [Console](https://app.doublecrawl.com) · [Docs](https://doublecrawl.com/docs/) · [All SDKs](https://github.com/doubledata/doublecrawl-sdk#readme)
@@ -11,11 +11,11 @@
 </div>
 
 ```sh
-npm install doublecrawl
+npm install @doublecrawl/sdk
 ```
 
 ```js
-import { DoubleCrawl } from 'doublecrawl';
+import { DoubleCrawl } from '@doublecrawl/sdk';
 
 const client = new DoubleCrawl(); // reads DOUBLECRAWL_API_KEY
 const page = await client.fetch('https://example.com/');
@@ -45,15 +45,15 @@ runtime dependencies.
 ## Install
 
 ```sh
-npm install doublecrawl
+npm install @doublecrawl/sdk
 ```
 
 Needs Node.js 18.14 or newer (the first 18.x with `Headers#getSetCookie`, which `page.headers` relies on). The
 package ships ES modules and CommonJS with TypeScript types:
 
 ```js
-import { DoubleCrawl } from 'doublecrawl';        // ESM
-const { DoubleCrawl } = require('doublecrawl');   // CommonJS
+import { DoubleCrawl } from '@doublecrawl/sdk';        // ESM
+const { DoubleCrawl } = require('@doublecrawl/sdk');   // CommonJS
 ```
 
 The typings use Node's global `Headers`, so TypeScript projects need `@types/node` (most already have it).
@@ -70,7 +70,7 @@ export DOUBLECRAWL_BILLING_KEY=dcb_...
 ```
 
 ```js
-import { DoubleCrawl } from 'doublecrawl';
+import { DoubleCrawl } from '@doublecrawl/sdk';
 
 const client = new DoubleCrawl();
 
@@ -182,7 +182,7 @@ and the service's verdict are separate:
 | `raiseForOutcome()` | `Page` | Returns the page when `delivered`; throws `AbsentError` or `RefusedError` otherwise |
 
 ```js
-import { AbsentError, DoubleCrawl } from 'doublecrawl';
+import { AbsentError, DoubleCrawl } from '@doublecrawl/sdk';
 
 const client = new DoubleCrawl();
 try {
@@ -235,7 +235,7 @@ never contain your keys.
 `RefusedError`.
 
 ```js
-import { APIError, DoubleCrawl, InsufficientCreditsError } from 'doublecrawl';
+import { APIError, DoubleCrawl, InsufficientCreditsError } from '@doublecrawl/sdk';
 
 const client = new DoubleCrawl();
 try {

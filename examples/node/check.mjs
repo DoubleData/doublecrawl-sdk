@@ -1,7 +1,7 @@
 // Live checks of the Node SDK against the production API. Reads DOUBLECRAWL_API_KEY and DOUBLECRAWL_BILLING_KEY.
 import { randomBytes } from 'node:crypto';
 import { promises as dns } from 'node:dns';
-import { AbsentError, AuthenticationError, DoubleCrawl, ValidationError } from 'doublecrawl';
+import { AbsentError, AuthenticationError, DoubleCrawl, ValidationError } from '@doublecrawl/sdk';
 
 const client = new DoubleCrawl();
 const sid = `sdk-verify-node-${randomBytes(4).toString('hex')}`;

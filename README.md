@@ -54,7 +54,7 @@ Install commands for every SDK are under [Install](#install).
 
 | Language | Install | Needs | Package | Guide |
 | --- | --- | --- | --- | --- |
-| Node.js | `npm install doublecrawl` | Node.js 18.14+ | [![npm](https://img.shields.io/npm/v/doublecrawl?color=2f6feb)](https://www.npmjs.com/package/doublecrawl) | [node](./node) |
+| Node.js | `npm install @doublecrawl/sdk` | Node.js 18.14+ | [![npm](https://img.shields.io/npm/v/@doublecrawl/sdk?color=2f6feb)](https://www.npmjs.com/package/@doublecrawl/sdk) | [node](./node) |
 | Python | `pip install doublecrawl` | Python 3.9+ | [![PyPI](https://img.shields.io/pypi/v/doublecrawl?color=2f6feb)](https://pypi.org/project/doublecrawl/) | [python](./python) |
 | Go | `go get github.com/doubledata/doublecrawl-sdk/go` | Go 1.23+ | [![Go Reference](https://pkg.go.dev/badge/github.com/doubledata/doublecrawl-sdk/go.svg)](https://pkg.go.dev/github.com/doubledata/doublecrawl-sdk/go) | [go](./go) |
 | PHP | `composer require doublecrawl/doublecrawl-sdk` | PHP 8.1+ | [![Packagist](https://img.shields.io/packagist/v/doublecrawl/doublecrawl-sdk?color=2f6feb)](https://packagist.org/packages/doublecrawl/doublecrawl-sdk) | [php](./php) |
@@ -80,7 +80,7 @@ Each sample fetches a page and stops with an error unless it arrived.
 Save it as `quickstart.mjs`.
 
 ```js
-import { DoubleCrawl } from 'doublecrawl';
+import { DoubleCrawl } from '@doublecrawl/sdk';
 
 const client = new DoubleCrawl();
 const page = (await client.fetch('https://example.com/')).raiseForOutcome();
