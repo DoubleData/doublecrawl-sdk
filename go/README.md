@@ -248,7 +248,7 @@ its `Kind` after `errors.As`:
 | `KindInsufficientCredits` | `ErrInsufficientCredits` | 402 `credits_exhausted`: no credits left | Top up at https://app.doublecrawl.com |
 | `KindLimitReached` | `ErrLimitReached` | Any other 402: the key's or agent's monthly credit limit is reached | Raise the key's or agent's monthly limit in the console, or wait for next month |
 | `KindPermissionDenied` | `ErrPermissionDenied` | 403: the key may not do this | Use a key that may do this |
-| `KindRateLimit` | `ErrRateLimit` | 429: too many requests | Wait `RetryAfter`, then try again |
+| `KindRateLimit` | `ErrRateLimit` | 429 `concurrency_limit_reached`: too many requests at once for the workspace or the key | Wait `RetryAfter` (1 s) or send fewer at once; Fetch never retries it |
 | `KindTargetUnreached` | `ErrTargetUnreached` | 502 `target_unreached`: the target could not be reached | Wait `RetryAfter`, then try again |
 | `KindServer` | `ErrServer` | Any other 5xx | Retry later; report the request id if it persists |
 | `KindAPI` | `ErrAPI` | Any other error status. `ErrAPI` also matches every kind from `KindBadRequest` to `KindServer` | Read the code and message; report the request id if it persists |

@@ -273,7 +273,7 @@ that is not JSON.
 | `InsufficientCreditsError` | 402 `credits_exhausted`: no credits left | Top up at https://app.doublecrawl.com |
 | `LimitReachedError` | Any other 402: the key's or agent's monthly credit limit is reached | Raise the key's or agent's monthly limit in the console, or wait for next month |
 | `PermissionDeniedError` | 403: the key may not do this | Use a key that may do this |
-| `RateLimitError` | 429: too many requests | Wait `retry_after_ms`, then try again |
+| `RateLimitError` | 429 `concurrency_limit_reached`: too many requests at once for the workspace or the key | Wait `retry_after_ms` (1 s) or send fewer at once; Fetch never retries it |
 | `TargetUnreachedError` | 502 `target_unreached`: the target could not be reached | Wait `retry_after_ms`, then try again |
 | `ServerError` | Any other 5xx | Retry later; report the request id if it persists |
 

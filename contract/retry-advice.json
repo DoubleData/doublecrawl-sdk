@@ -707,6 +707,66 @@
       }
     },
     {
+      "name": "429 concurrency_limit_reached with Retry-After: later, not before it, not counted",
+      "input": {
+        "service": {
+          "status": 429,
+          "code": "concurrency_limit_reached",
+          "headers": [
+            [
+              "Retry-After",
+              "1"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "limit",
+        "afterMs": 1000,
+        "counted": false
+      }
+    },
+    {
+      "name": "429 concurrency_limit_reached with the router's time",
+      "input": {
+        "service": {
+          "status": 429,
+          "code": "concurrency_limit_reached",
+          "headers": [
+            [
+              "Retry-After",
+              "1"
+            ],
+            [
+              "X-DD-Retry-After-Ms",
+              "1000"
+            ]
+          ]
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "limit",
+        "afterMs": 1000,
+        "counted": false
+      }
+    },
+    {
+      "name": "429 concurrency_limit_reached without Retry-After: later, no time",
+      "input": {
+        "service": {
+          "status": 429,
+          "code": "concurrency_limit_reached"
+        }
+      },
+      "advice": {
+        "when": "later",
+        "why": "limit",
+        "counted": false
+      }
+    },
+    {
       "name": "402 credits_exhausted, even with Retry-After: never",
       "input": {
         "service": {
