@@ -2442,7 +2442,7 @@
             "contract-54"
           ]
         ],
-        "bodyBase64": "eyJjb2RlIjoidGFyZ2V0X2Jsb2NrZWQiLCJlcnJvciI6IkRvdWJsZSBSb3V0ZXIgZG9lcyBub3QgZmV0Y2ggd3d3Lmdvdi5wbDogZ292LnBsIGFuZCBpdHMgc3ViZG9tYWlucyBhcmUgYmxvY2tlZCIsInJlcXVlc3RJZCI6ImNvbnRyYWN0LTU0In0="
+        "bodyBase64": "eyJjb2RlIjoidGFyZ2V0X2Jsb2NrZWQiLCJlcnJvciI6IkRvdWJsZUNyYXdsIGRvZXMgbm90IGZldGNoIHd3dy5nb3YucGw6IHRoZSBkb21haW4gaXMgb24gdGhlIHJlc3RyaWN0ZWQgbGlzdCAoZ292ZXJubWVudCBzaXRlcykuIiwicmVxdWVzdElkIjoiY29udHJhY3QtNTQifQ=="
       },
       "expect": {
         "answeredBy": "double-router",
