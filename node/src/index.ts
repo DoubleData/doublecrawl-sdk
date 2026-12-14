@@ -32,6 +32,7 @@ export {
   RefusedError,
   ServerError,
   TargetUnreachedError,
+  TargetBlockedError,
   ValidationError,
   type APIErrorFields,
 } from './errors.js';
