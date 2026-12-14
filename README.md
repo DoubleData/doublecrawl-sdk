@@ -238,6 +238,9 @@ at most once by default, and gives `fetch` a 95-second timeout that cannot go be
 the full table in its language's spelling: [Node](./node#errors) · [Python](./python#errors) · [Go](./go#errors) ·
 [PHP](./php#errors) · [Ruby](./ruby#errors) · [Java](./java#errors).
 
+A `403 target_blocked` means the domain is on DoubleCrawl's restricted list (government sites). It raises the
+target-blocked error, a subclass of the permission-denied error, and is never retried or billed.
+
 With the default 95-second timeout, a retry fits only when the first attempt failed within about 4 seconds;
 a later failure is returned as an error. A `GET` or `HEAD` whose answer was lost may still have reached the
 target. To turn retries off, set the maximum to 0: `maxRetries: 0` (Node, PHP), `max_retries=0`

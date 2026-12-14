@@ -229,7 +229,8 @@ Every exception the SDK throws is a `DoubleCrawl\Exception\DoubleCrawlException`
 | `AuthenticationException` | 401: the key is unknown or revoked | Check the key, or create one at https://app.doublecrawl.com/keys |
 | `InsufficientCreditsException` | 402 `credits_exhausted`: no credits left | Top up at https://app.doublecrawl.com |
 | `LimitReachedException` | Any other 402: the key's or agent's monthly credit limit is reached | Raise the key's or agent's monthly limit in the console, or wait for next month |
-| `PermissionDeniedException` | 403: the key may not do this | Use a key that may do this |
+| `PermissionDeniedException` | Any other 403: the key may not do this, or the workspace is suspended | Use a key that may do this |
+| `TargetBlockedException` | 403 `target_blocked`: the domain is on DoubleCrawl's restricted list (government sites); not fetched, not billed. Extends `PermissionDeniedException` | Don't retry: fetch another site |
 | `RateLimitException` | 429 `concurrency_limit_reached`: too many requests at once for the workspace or the key | Wait `retryAfterMs` (1 s) or send fewer at once; Fetch never retries it |
 | `TargetUnreachedException` | 502 `target_unreached`: the target could not be reached | Wait `retryAfterMs`, then try again |
 | `ServerException` | Any other 5xx | Retry later; report the request id if it persists |
