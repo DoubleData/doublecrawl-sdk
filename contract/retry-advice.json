@@ -225,6 +225,19 @@
       }
     },
     {
+      "name": "403 target_blocked: a restricted domain, never",
+      "input": {
+        "service": {
+          "status": 403,
+          "code": "target_blocked"
+        }
+      },
+      "advice": {
+        "when": "never",
+        "why": "own_4xx"
+      }
+    },
+    {
       "name": "422 no_route",
       "input": {
         "service": {
