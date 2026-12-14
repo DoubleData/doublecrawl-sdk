@@ -200,7 +200,7 @@ Every error the SDK throws extends `DoubleCrawlError`, and every class sets `nam
 aborted call rejects with the signal's reason, and `page.json()` throws `SyntaxError` on a body that is not JSON.
 
 If your app loads the package both through `import` and through `require`, each copy has its own error classes
-and `instanceof` fails across them; compare `err.name` instead.
+and `instanceof` fails across them; compare `err.name` instead (a 403 `target_blocked` has name `'TargetBlockedError'`, a subclass of `PermissionDeniedError`).
 
 | Class | When | What to do |
 | --- | --- | --- |
