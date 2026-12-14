@@ -13,6 +13,7 @@ import com.doublecrawl.errors.LimitReachedException;
 import com.doublecrawl.errors.PermissionDeniedException;
 import com.doublecrawl.errors.RateLimitException;
 import com.doublecrawl.errors.ServerException;
+import com.doublecrawl.errors.TargetBlockedException;
 import com.doublecrawl.errors.TargetUnreachedException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -174,7 +175,9 @@ class ContractReplayTest {
                         ? InsufficientCreditsException.class
                         : LimitReachedException.class;
             case 403:
-                return PermissionDeniedException.class;
+                return "target_blocked".equals(code)
+                        ? TargetBlockedException.class
+                        : PermissionDeniedException.class;
             case 429:
                 return RateLimitException.class;
             case 502:

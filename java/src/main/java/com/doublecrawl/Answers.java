@@ -10,6 +10,7 @@ import com.doublecrawl.errors.LimitReachedException;
 import com.doublecrawl.errors.PermissionDeniedException;
 import com.doublecrawl.errors.RateLimitException;
 import com.doublecrawl.errors.ServerException;
+import com.doublecrawl.errors.TargetBlockedException;
 import com.doublecrawl.errors.TargetUnreachedException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -80,6 +81,10 @@ final class Answers {
                 }
                 return new LimitReachedException(status, code, message, requestId, retryAfterMs);
             case 403:
+                if ("target_blocked".equals(code)) {
+                    return new TargetBlockedException(
+                            status, code, message, requestId, retryAfterMs);
+                }
                 return new PermissionDeniedException(
                         status, code, message, requestId, retryAfterMs);
             case 429:
