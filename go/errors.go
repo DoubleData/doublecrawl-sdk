@@ -20,6 +20,7 @@ const (
 	KindBadRequest          Kind = "bad_request"
 	KindAuthentication      Kind = "authentication"
 	KindPermissionDenied    Kind = "permission_denied"
+	KindTargetBlocked       Kind = "target_blocked"
 	KindInsufficientCredits Kind = "insufficient_credits"
 	KindLimitReached        Kind = "limit_reached"
 	KindRateLimit           Kind = "rate_limit"
@@ -31,8 +32,8 @@ const (
 )
 
 // Sentinels for errors.Is. Each matches the *Error values of its kind;
-// ErrAPI matches every API kind and ErrConnection also matches KindTimeout and
-// KindUnavailable.
+// ErrAPI matches every API kind, ErrConnection also matches KindTimeout and
+// KindUnavailable, and ErrPermissionDenied also matches KindTargetBlocked.
 var (
 	ErrValidation          = &Error{Kind: KindValidation}
 	ErrConfiguration       = &Error{Kind: KindConfiguration}
@@ -42,6 +43,7 @@ var (
 	ErrBadRequest          = &Error{Kind: KindBadRequest}
 	ErrAuthentication      = &Error{Kind: KindAuthentication}
 	ErrPermissionDenied    = &Error{Kind: KindPermissionDenied}
+	ErrTargetBlocked       = &Error{Kind: KindTargetBlocked}
 	ErrInsufficientCredits = &Error{Kind: KindInsufficientCredits}
 	ErrLimitReached        = &Error{Kind: KindLimitReached}
 	ErrRateLimit           = &Error{Kind: KindRateLimit}
@@ -54,7 +56,7 @@ var (
 
 var sentinels = map[*Error]bool{
 	ErrValidation: true, ErrConfiguration: true, ErrConnection: true, ErrTimeout: true, ErrUnavailable: true,
-	ErrBadRequest: true, ErrAuthentication: true, ErrPermissionDenied: true, ErrInsufficientCredits: true,
+	ErrBadRequest: true, ErrAuthentication: true, ErrPermissionDenied: true, ErrTargetBlocked: true, ErrInsufficientCredits: true,
 	ErrLimitReached: true, ErrRateLimit: true, ErrTargetUnreached: true, ErrServer: true,
 	ErrAPI: true, ErrAbsent: true, ErrRefused: true,
 }
@@ -113,7 +115,8 @@ func (e *Error) Error() string {
 func (e *Error) Unwrap() error { return e.cause }
 
 // Is reports whether target is the sentinel for e's kind (or ErrAPI for an API kind,
-// or ErrConnection for a timeout or an unavailable error).
+// ErrConnection for a timeout or an unavailable error, or ErrPermissionDenied for a
+// blocked target).
 func (e *Error) Is(target error) bool {
 	t, ok := target.(*Error)
 	if !ok || !sentinels[t] {
@@ -126,13 +129,15 @@ func (e *Error) Is(target error) bool {
 		return e.isAPI()
 	case KindConnection:
 		return e.Kind == KindTimeout || e.Kind == KindUnavailable
+	case KindPermissionDenied:
+		return e.Kind == KindTargetBlocked
 	}
 	return false
 }
 
 func (e *Error) isAPI() bool {
 	switch e.Kind {
-	case KindBadRequest, KindAuthentication, KindPermissionDenied, KindInsufficientCredits,
+	case KindBadRequest, KindAuthentication, KindPermissionDenied, KindTargetBlocked, KindInsufficientCredits,
 		KindLimitReached, KindRateLimit, KindTargetUnreached, KindServer, KindAPI:
 		return true
 	}
@@ -150,6 +155,8 @@ func apiKind(status int, code string) Kind {
 		return KindInsufficientCredits
 	case status == 402:
 		return KindLimitReached
+	case status == 403 && code == "target_blocked":
+		return KindTargetBlocked
 	case status == 403:
 		return KindPermissionDenied
 	case status == 429:
