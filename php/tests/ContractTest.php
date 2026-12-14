@@ -12,6 +12,7 @@ use DoubleCrawl\Exception\LimitReachedException;
 use DoubleCrawl\Exception\PermissionDeniedException;
 use DoubleCrawl\Exception\RateLimitException;
 use DoubleCrawl\Exception\ServerException;
+use DoubleCrawl\Exception\TargetBlockedException;
 use DoubleCrawl\Exception\TargetUnreachedException;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -53,6 +54,7 @@ final class ContractTest extends TestCase
         '402 credits_exhausted' => InsufficientCreditsException::class,
         '402 key_limit_reached' => LimitReachedException::class,
         '403 requester_suspended' => PermissionDeniedException::class,
+        '403 target_blocked' => TargetBlockedException::class,
         '405 method_not_allowed' => BadRequestException::class,
         '413 payload_too_large' => BadRequestException::class,
         '422 no_route' => BadRequestException::class,

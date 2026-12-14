@@ -288,6 +288,7 @@ var expectedKind = map[statusCode]doublecrawl.Kind{
 	{402, "credits_exhausted"}:         doublecrawl.KindInsufficientCredits,
 	{402, "key_limit_reached"}:         doublecrawl.KindLimitReached,
 	{403, "requester_suspended"}:       doublecrawl.KindPermissionDenied,
+	{403, "target_blocked"}:            doublecrawl.KindTargetBlocked,
 	{413, "payload_too_large"}:         doublecrawl.KindBadRequest,
 	{422, "no_route"}:                  doublecrawl.KindBadRequest,
 	{429, "concurrency_limit_reached"}: doublecrawl.KindRateLimit,

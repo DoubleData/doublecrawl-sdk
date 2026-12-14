@@ -200,7 +200,7 @@ Every error the SDK throws extends `DoubleCrawlError`, and every class sets `nam
 aborted call rejects with the signal's reason, and `page.json()` throws `SyntaxError` on a body that is not JSON.
 
 If your app loads the package both through `import` and through `require`, each copy has its own error classes
-and `instanceof` fails across them; compare `err.name` instead.
+and `instanceof` fails across them; compare `err.name` instead (a 403 `target_blocked` has name `'TargetBlockedError'`, a subclass of `PermissionDeniedError`).
 
 | Class | When | What to do |
 | --- | --- | --- |
@@ -215,7 +215,8 @@ and `instanceof` fails across them; compare `err.name` instead.
 | `AuthenticationError` | 401: the key is unknown or revoked | Check the key, or create one at https://app.doublecrawl.com/keys |
 | `InsufficientCreditsError` | 402 `credits_exhausted`: no credits left | Top up at https://app.doublecrawl.com |
 | `LimitReachedError` | Any other 402: the key's or agent's monthly credit limit is reached | Raise the key's or agent's monthly limit in the console, or wait for next month |
-| `PermissionDeniedError` | 403: the key may not do this | Use a key that may do this |
+| `PermissionDeniedError` | Any other 403: the key may not do this, or the workspace is suspended | Use a key that may do this |
+| `TargetBlockedError` | 403 `target_blocked`: the domain is on DoubleCrawl's restricted list (government sites); not fetched, not billed. Extends `PermissionDeniedError` | Don't retry: fetch another site |
 | `RateLimitError` | 429 `concurrency_limit_reached`: too many requests at once for the workspace or the key | Wait `retryAfterMs` (1 s) or send fewer at once; Fetch never retries it |
 | `TargetUnreachedError` | 502 `target_unreached`: the target could not be reached | Wait `retryAfterMs`, then try again |
 | `ServerError` | Any other 5xx | Retry later; report the request id if it persists |

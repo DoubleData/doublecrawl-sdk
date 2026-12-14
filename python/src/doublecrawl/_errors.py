@@ -124,6 +124,11 @@ class PermissionDeniedError(APIError):
     """This key or account may not do this (403)."""
 
 
+class TargetBlockedError(PermissionDeniedError):
+    """The target's domain is on DoubleCrawl's restricted list (403 `target_blocked`). Not fetched,
+    not billed, never retried."""
+
+
 class RateLimitError(APIError):
     """Too many requests (429)."""
 
@@ -147,6 +152,8 @@ def api_error(
         cls = AuthenticationError
     elif status == 402:
         cls = InsufficientCreditsError if code == "credits_exhausted" else LimitReachedError
+    elif status == 403 and code == "target_blocked":
+        cls = TargetBlockedError
     elif status == 403:
         cls = PermissionDeniedError
     elif status == 429:

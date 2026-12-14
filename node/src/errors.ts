@@ -98,6 +98,11 @@ export class PermissionDeniedError extends APIError {
   override name = 'PermissionDeniedError';
 }
 
+/** 403 `target_blocked`: the domain is on DoubleCrawl's restricted list. Never retried, never billed. */
+export class TargetBlockedError extends PermissionDeniedError {
+  override name = 'TargetBlockedError';
+}
+
 /** 429: too many requests. */
 export class RateLimitError extends APIError {
   override name = 'RateLimitError';
@@ -153,7 +158,11 @@ export function apiError(message: string, fields: APIErrorFields): APIError {
       ? new InsufficientCreditsError(message, fields)
       : new LimitReachedError(message, fields);
   }
-  if (status === 403) return new PermissionDeniedError(message, fields);
+  if (status === 403) {
+    return code === 'target_blocked'
+      ? new TargetBlockedError(message, fields)
+      : new PermissionDeniedError(message, fields);
+  }
   if (status === 429) return new RateLimitError(message, fields);
   if (status === 502 && code === 'target_unreached') return new TargetUnreachedError(message, fields);
   if (status >= 500) return new ServerError(message, fields);

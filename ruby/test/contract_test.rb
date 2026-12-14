@@ -13,6 +13,7 @@ class ContractTest < Minitest::Test
     [402, "cost_limit_exceeded"] => DoubleCrawl::LimitReachedError,
     [402, "key_limit_reached"] => DoubleCrawl::LimitReachedError,
     [403, "requester_suspended"] => DoubleCrawl::PermissionDeniedError,
+    [403, "target_blocked"] => DoubleCrawl::TargetBlockedError,
     [404, "not_found"] => DoubleCrawl::BadRequestError,
     [405, "method_not_allowed"] => DoubleCrawl::BadRequestError,
     [408, "request_timeout"] => DoubleCrawl::BadRequestError,

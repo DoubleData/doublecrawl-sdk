@@ -91,7 +91,7 @@ module DoubleCrawl
       when 400, 404, 405, 408, 413, 422 then BadRequestError
       when 401 then AuthenticationError
       when 402 then (code == "credits_exhausted") ? InsufficientCreditsError : LimitReachedError
-      when 403 then PermissionDeniedError
+      when 403 then (code == "target_blocked") ? TargetBlockedError : PermissionDeniedError
       when 429 then RateLimitError
       when 502 then (code == "target_unreached") ? TargetUnreachedError : ServerError
       else (status >= 500) ? ServerError : APIError
@@ -113,6 +113,10 @@ module DoubleCrawl
 
   # This key or account may not do this (403).
   class PermissionDeniedError < APIError; end
+
+  # The target's domain is on DoubleCrawl's restricted list (403 +target_blocked+). Not fetched,
+  # not billed, never retried.
+  class TargetBlockedError < PermissionDeniedError; end
 
   # Too many requests (429).
   class RateLimitError < APIError; end

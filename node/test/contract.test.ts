@@ -21,6 +21,7 @@ const errorClass = (status: number, code: unknown) => {
   if ([400, 404, 405, 408, 413, 422].includes(status)) return sdk.BadRequestError;
   if (status === 401) return sdk.AuthenticationError;
   if (status === 402) return code === 'credits_exhausted' ? sdk.InsufficientCreditsError : sdk.LimitReachedError;
+  if (status === 403 && code === 'target_blocked') return sdk.TargetBlockedError;
   if (status === 403) return sdk.PermissionDeniedError;
   if (status === 429) return sdk.RateLimitError;
   if (status === 502 && code === 'target_unreached') return sdk.TargetUnreachedError;
