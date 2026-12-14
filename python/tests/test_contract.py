@@ -25,6 +25,7 @@ ERRORS = {
     (401, None): doublecrawl.AuthenticationError,
     (402, "credits_exhausted"): doublecrawl.InsufficientCreditsError,
     (402, None): doublecrawl.LimitReachedError,
+    (403, "target_blocked"): doublecrawl.TargetBlockedError,
     (403, None): doublecrawl.PermissionDeniedError,
     (404, None): doublecrawl.BadRequestError,
     (413, None): doublecrawl.BadRequestError,

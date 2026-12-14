@@ -19,6 +19,7 @@ from ._errors import (
     RateLimitError,
     RefusedError,
     ServerError,
+    TargetBlockedError,
     TargetUnreachedError,
     ValidationError,
 )
@@ -56,6 +57,7 @@ __all__ = [
     "RefusedError",
     "ServerError",
     "SessionState",
+    "TargetBlockedError",
     "TargetUnreachedError",
     "Usage",
     "UsageItem",
