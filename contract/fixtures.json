@@ -58,6 +58,7 @@
     "payload_too_large": 413,
     "request_timeout": 408,
     "requester_suspended": 403,
+    "target_blocked": 403,
     "target_not_allowed": 400,
     "target_unreached": 502,
     "unauthorized": 401
@@ -2412,6 +2413,41 @@
         "requestId": "contract-53",
         "code": "concurrency_limit_reached",
         "retryAfterMs": 1000
+      }
+    },
+    {
+      "name": "blocked target domain",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-54"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/web/x\"}"
+      },
+      "response": {
+        "status": 403,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-54"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoidGFyZ2V0X2Jsb2NrZWQiLCJlcnJvciI6IkRvdWJsZSBSb3V0ZXIgZG9lcyBub3QgZmV0Y2ggd3d3Lmdvdi5wbDogZ292LnBsIGFuZCBpdHMgc3ViZG9tYWlucyBhcmUgYmxvY2tlZCIsInJlcXVlc3RJZCI6ImNvbnRyYWN0LTU0In0="
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-54",
+        "code": "target_blocked"
       }
     }
   ]
