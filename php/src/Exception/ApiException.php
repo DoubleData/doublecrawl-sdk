@@ -42,6 +42,7 @@ class ApiException extends DoubleCrawlException
             $status === 401 => AuthenticationException::class,
             $status === 402 && $errorCode === 'credits_exhausted' => InsufficientCreditsException::class,
             $status === 402 => LimitReachedException::class,
+            $status === 403 && $errorCode === 'target_blocked' => TargetBlockedException::class,
             $status === 403 => PermissionDeniedException::class,
             $status === 429 => RateLimitException::class,
             $status === 502 && $errorCode === 'target_unreached' => TargetUnreachedException::class,
