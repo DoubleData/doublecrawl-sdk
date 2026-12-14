@@ -230,7 +230,7 @@ Every exception the SDK throws is a `DoubleCrawl\Exception\DoubleCrawlException`
 | `InsufficientCreditsException` | 402 `credits_exhausted`: no credits left | Top up at https://app.doublecrawl.com |
 | `LimitReachedException` | Any other 402: the key's or agent's monthly credit limit is reached | Raise the key's or agent's monthly limit in the console, or wait for next month |
 | `PermissionDeniedException` | 403: the key may not do this | Use a key that may do this |
-| `RateLimitException` | 429: too many requests | Wait `retryAfterMs`, then try again |
+| `RateLimitException` | 429 `concurrency_limit_reached`: too many requests at once for the workspace or the key | Wait `retryAfterMs` (1 s) or send fewer at once; Fetch never retries it |
 | `TargetUnreachedException` | 502 `target_unreached`: the target could not be reached | Wait `retryAfterMs`, then try again |
 | `ServerException` | Any other 5xx | Retry later; report the request id if it persists |
 

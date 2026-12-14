@@ -18,6 +18,7 @@ class ContractTest < Minitest::Test
     [408, "request_timeout"] => DoubleCrawl::BadRequestError,
     [413, "payload_too_large"] => DoubleCrawl::BadRequestError,
     [422, "no_route"] => DoubleCrawl::BadRequestError,
+    [429, "concurrency_limit_reached"] => DoubleCrawl::RateLimitError,
     [500, "internal_error"] => DoubleCrawl::ServerError,
     [502, "target_unreached"] => DoubleCrawl::TargetUnreachedError,
     [502, "invalid_target_answer"] => DoubleCrawl::ServerError

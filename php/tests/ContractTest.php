@@ -10,6 +10,7 @@ use DoubleCrawl\Exception\BadRequestException;
 use DoubleCrawl\Exception\InsufficientCreditsException;
 use DoubleCrawl\Exception\LimitReachedException;
 use DoubleCrawl\Exception\PermissionDeniedException;
+use DoubleCrawl\Exception\RateLimitException;
 use DoubleCrawl\Exception\ServerException;
 use DoubleCrawl\Exception\TargetUnreachedException;
 use GuzzleHttp\Psr7\Response;
@@ -55,6 +56,7 @@ final class ContractTest extends TestCase
         '405 method_not_allowed' => BadRequestException::class,
         '413 payload_too_large' => BadRequestException::class,
         '422 no_route' => BadRequestException::class,
+        '429 concurrency_limit_reached' => RateLimitException::class,
         '500 internal_error' => ServerException::class,
         '502 invalid_target_answer' => ServerException::class,
         '502 target_unreached' => TargetUnreachedException::class,
