@@ -2,7 +2,8 @@ package com.doublecrawl.errors;
 
 /**
  * The target's domain is on DoubleCrawl's restricted list (403 {@code target_blocked}). Not
- * fetched, not billed, never retried.
+ * fetched and not billed, unless the URL redirected to a restricted domain: then the fetch is billed
+ * and its content withheld. Never retried.
  */
 public class TargetBlockedException extends PermissionDeniedException {
     private static final long serialVersionUID = 1L;

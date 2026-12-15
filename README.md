@@ -239,7 +239,9 @@ the full table in its language's spelling: [Node](./node#errors) · [Python](./p
 [PHP](./php#errors) · [Ruby](./ruby#errors) · [Java](./java#errors).
 
 A `403 target_blocked` means the domain is on DoubleCrawl's restricted list (government sites). It raises the
-target-blocked error, a subclass of the permission-denied error, and is never retried or billed.
+target-blocked error, a subclass of the permission-denied error, and is never retried. A domain on the list is
+refused before any fetch and not billed. A URL that redirected to a restricted domain (a link shortener too), or
+a page that declares itself on one, was already fetched: that fetch is billed, but its content is withheld.
 
 With the default 95-second timeout, a retry fits only when the first attempt failed within about 4 seconds;
 a later failure is returned as an error. A `GET` or `HEAD` whose answer was lost may still have reached the
