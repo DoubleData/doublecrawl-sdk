@@ -2416,13 +2416,59 @@
       }
     },
     {
-      "name": "blocked target domain",
+      "name": "target delivers, redirects not counted",
       "request": {
         "method": "POST",
         "path": "/request",
         "token": true,
         "headers": {
           "X-DD-Request-Id": "contract-54"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Final-Url",
+            "https://example.com/menu/pizza"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-54"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "delivered"
+          ]
+        ],
+        "bodyBase64": "b2s="
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-54",
+        "targetOutcome": "delivered",
+        "apiOutcome": "obtained",
+        "finalUrl": "https://example.com/menu/pizza",
+        "bodyText": "ok"
+      }
+    },
+    {
+      "name": "blocked target domain",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-55"
         },
         "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/web/x\"}"
       },
@@ -2439,14 +2485,49 @@
           ],
           [
             "X-Dd-Request-Id",
-            "contract-54"
+            "contract-55"
           ]
         ],
-        "bodyBase64": "eyJjb2RlIjoidGFyZ2V0X2Jsb2NrZWQiLCJlcnJvciI6IkRvdWJsZUNyYXdsIGRvZXMgbm90IGZldGNoIHd3dy5nb3YucGw6IHRoZSBkb21haW4gaXMgb24gdGhlIHJlc3RyaWN0ZWQgbGlzdCAoZ292ZXJubWVudCBzaXRlcykuIiwicmVxdWVzdElkIjoiY29udHJhY3QtNTQifQ=="
+        "bodyBase64": "eyJjb2RlIjoidGFyZ2V0X2Jsb2NrZWQiLCJlcnJvciI6IkRvdWJsZUNyYXdsIGRvZXMgbm90IGZldGNoIHd3dy5nb3YucGw6IHRoZSBkb21haW4gaXMgb24gdGhlIHJlc3RyaWN0ZWQgbGlzdCAoZ292ZXJubWVudCBzaXRlcykuIiwicmVxdWVzdElkIjoiY29udHJhY3QtNTUifQ=="
       },
       "expect": {
         "answeredBy": "double-router",
-        "requestId": "contract-54",
+        "requestId": "contract-55",
+        "code": "target_blocked"
+      }
+    },
+    {
+      "name": "answer ended on a blocked domain",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-56"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 403,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-56"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoidGFyZ2V0X2Jsb2NrZWQiLCJlcnJvciI6IkRvdWJsZUNyYXdsIGRvZXMgbm90IGZldGNoIHd3dy5nb3YucGw6IHRoZSBkb21haW4gaXMgb24gdGhlIHJlc3RyaWN0ZWQgbGlzdCAoZ292ZXJubWVudCBzaXRlcykuIiwicmVxdWVzdElkIjoiY29udHJhY3QtNTYifQ=="
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-56",
         "code": "target_blocked"
       }
     }
