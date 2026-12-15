@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "generatedBy": "src/apps/double-router/src/api/contract_test.go",
   "budgetMs": 30000,
   "maxPayloadBytes": 16777216,
   "requestIdPattern": "^[A-Za-z0-9._-]{1,128}$",
@@ -73,7 +74,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-01"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 200,
@@ -118,7 +119,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-02"
         },
-        "body": "{\"expect\":{\"expectStatus\":[200]},\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"expect\":{\"expectStatus\":[200]},\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 200,
@@ -141,7 +142,7 @@
           ],
           [
             "X-Dd-Final-Url",
-            "https://example.com/menu/pizza?x=1"
+            "https://wolt.com/menu/pizza?x=1"
           ],
           [
             "X-Dd-Redirects",
@@ -164,7 +165,7 @@
         "targetOutcome": "delivered",
         "apiOutcome": "obtained",
         "fetchOutcome": "delivered",
-        "finalUrl": "https://example.com/menu/pizza?x=1",
+        "finalUrl": "https://wolt.com/menu/pizza?x=1",
         "redirects": 2,
         "bodyText": "{\"items\":[]}"
       }
@@ -178,7 +179,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-03"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 404,
@@ -219,7 +220,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-04"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 403,
@@ -260,7 +261,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-05"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 403,
@@ -301,7 +302,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-06"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 502,
@@ -346,14 +347,14 @@
         "headers": {
           "X-DD-Request-Id": "contract-07"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 302,
         "headers": [
           [
             "Location",
-            "https://example.com/next"
+            "https://wolt.com/next"
           ],
           [
             "X-Dd-Answered-By",
@@ -391,7 +392,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-08"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 200,
@@ -440,7 +441,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-09"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 200,
@@ -489,7 +490,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-10"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 200,
@@ -538,7 +539,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-11"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 200,
@@ -587,7 +588,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-12"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 200,
@@ -636,7 +637,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-13"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 200,
@@ -681,7 +682,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-14"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 401,
@@ -720,7 +721,7 @@
         "headers": {
           "X-DD-Request-Id": "has spaces"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 400,
@@ -790,7 +791,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-17"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET POST\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET POST\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 400,
@@ -895,7 +896,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-20"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 422,
@@ -930,7 +931,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-21"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 500,
@@ -974,7 +975,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-22"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 502,
@@ -1019,7 +1020,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-23"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 502,
@@ -1064,7 +1065,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-24"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 502,
@@ -1109,7 +1110,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-25"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 502,
@@ -1152,7 +1153,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-26"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 404,
@@ -1222,7 +1223,7 @@
           "X-DD-Request-Id": "contract-28",
           "X-DD-Session-Id": "s-0001"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 200,
@@ -1278,7 +1279,7 @@
           "X-DD-Request-Id": "contract-29",
           "X-DD-Session-Id": "s-0001"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 200,
@@ -1334,7 +1335,7 @@
           "X-DD-Request-Id": "contract-30",
           "X-DD-Session-Id": "s-0001"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 200,
@@ -1390,7 +1391,7 @@
           "X-DD-Request-Id": "contract-31",
           "X-DD-Session-Id": "has spaces"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 400,
@@ -1426,7 +1427,7 @@
           "X-DD-Request-Id": "contract-32",
           "X-DD-Session-Id": "s-0001"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 502,
@@ -1482,7 +1483,7 @@
           "X-DD-Request-Id": "contract-33",
           "X-DD-Session-Id": "s-0001"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 422,
@@ -1522,7 +1523,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-34"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 402,
@@ -1561,7 +1562,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-35"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 502,
@@ -1610,7 +1611,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-36"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 403,
@@ -1645,7 +1646,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-37"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 402,
@@ -1680,7 +1681,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-38"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 402,
@@ -1719,7 +1720,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-39"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 402,
@@ -1754,7 +1755,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-40"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 414,
@@ -1799,7 +1800,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-41"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 429,
@@ -1849,7 +1850,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-42"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 403,
@@ -1895,7 +1896,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-43"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 502,
@@ -1945,7 +1946,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-44"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 502,
@@ -1999,7 +2000,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-45"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 502,
@@ -2049,7 +2050,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-46"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 502,
@@ -2099,7 +2100,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-47"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 502,
@@ -2153,7 +2154,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-48"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 502,
@@ -2202,7 +2203,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-49"
         },
-        "body": "{\"expect\":{\"expectStatus\":[200]},\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"expect\":{\"expectStatus\":[200]},\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 200,
@@ -2253,7 +2254,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-50"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 402,
@@ -2297,7 +2298,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-51"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 402,
@@ -2341,7 +2342,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-52"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 429,
@@ -2380,7 +2381,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-53"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 429,
@@ -2424,7 +2425,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-54"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 200,
@@ -2439,7 +2440,7 @@
           ],
           [
             "X-Dd-Final-Url",
-            "https://example.com/menu/pizza"
+            "https://wolt.com/menu/pizza"
           ],
           [
             "X-Dd-Request-Id",
@@ -2457,7 +2458,7 @@
         "requestId": "contract-54",
         "targetOutcome": "delivered",
         "apiOutcome": "obtained",
-        "finalUrl": "https://example.com/menu/pizza",
+        "finalUrl": "https://wolt.com/menu/pizza",
         "bodyText": "ok"
       }
     },
@@ -2470,7 +2471,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-55"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/web/x\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://www.gov.pl/web/x\"}"
       },
       "response": {
         "status": 403,
@@ -2505,7 +2506,7 @@
         "headers": {
           "X-DD-Request-Id": "contract-56"
         },
-        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://wolt.com/menu/pizza\"}"
       },
       "response": {
         "status": 403,
@@ -2523,7 +2524,7 @@
             "contract-56"
           ]
         ],
-        "bodyBase64": "eyJjb2RlIjoidGFyZ2V0X2Jsb2NrZWQiLCJlcnJvciI6IkRvdWJsZUNyYXdsIGRvZXMgbm90IGZldGNoIHd3dy5nb3YucGw6IHRoZSBkb21haW4gaXMgb24gdGhlIHJlc3RyaWN0ZWQgbGlzdCAoZ292ZXJubWVudCBzaXRlcykuIiwicmVxdWVzdElkIjoiY29udHJhY3QtNTYifQ=="
+        "bodyBase64": "eyJjb2RlIjoidGFyZ2V0X2Jsb2NrZWQiLCJlcnJvciI6IkRvdWJsZUNyYXdsIGRvZXMgbm90IHJldHVybiBwYWdlcyBmcm9tIHd3dy5nb3YucGw6IHRoZSByZXF1ZXN0IGVuZGVkIG9uLCBvciBpdHMgcGFnZSBkZWNsYXJlcywgYSBkb21haW4gb24gdGhlIHJlc3RyaWN0ZWQgbGlzdCAoZ292ZXJubWVudCBzaXRlcykuIFRoZSBmZXRjaCBpcyBjaGFyZ2VkOyBpdHMgY29udGVudCBpcyB3aXRoaGVsZC4iLCJyZXF1ZXN0SWQiOiJjb250cmFjdC01NiJ9"
       },
       "expect": {
         "answeredBy": "double-router",
