@@ -279,7 +279,8 @@ type statusCode struct {
 	code   string
 }
 
-// expectedKind maps every (status, code) pair in the fixtures to its error kind.
+// expectedKind maps every (status, code) pair in the fixtures to its error kind. It keeps
+// 403 target_blocked for older routers, though the fixtures no longer carry it.
 var expectedKind = map[statusCode]doublecrawl.Kind{
 	{400, "invalid_request"}:           doublecrawl.KindBadRequest,
 	{400, "target_not_allowed"}:        doublecrawl.KindBadRequest,
