@@ -6,6 +6,7 @@ namespace DoubleCrawl\Tests;
 
 use DoubleCrawl\Exception\ApiException;
 use DoubleCrawl\Exception\PermissionDeniedException;
+use DoubleCrawl\Exception\RateLimitException;
 use DoubleCrawl\Exception\TargetBlockedException;
 use PHPUnit\Framework\TestCase;
 
@@ -22,5 +23,11 @@ final class ErrorsTest extends TestCase
     {
         $e = ApiException::create('suspended', 403, 'requester_suspended', 'r1', null);
         self::assertSame(PermissionDeniedException::class, $e::class);
+    }
+
+    public function testTargetRateLimitedIsARateLimit(): void
+    {
+        $e = ApiException::create('rate limited', 429, 'target_rate_limited', 'r1', 1000);
+        self::assertSame(RateLimitException::class, $e::class);
     }
 }
