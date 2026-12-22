@@ -1,6 +1,9 @@
 package com.doublecrawl.errors;
 
-/** Too many requests (429). */
+/**
+ * Too many requests (429 {@code concurrency_limit_reached}), or the target's domain is paced (429
+ * {@code target_rate_limited}, not billed).
+ */
 public class RateLimitException extends ApiException {
     private static final long serialVersionUID = 1L;
 

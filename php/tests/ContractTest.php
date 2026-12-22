@@ -45,7 +45,10 @@ final class ContractTest extends TestCase
 
     private const ID_PATTERN = '/^[A-Za-z0-9._-]{1,128}$/';
 
-    /** "<status> <code>" of every router error in the fixtures => the class it maps to. */
+    /**
+     * "<status> <code>" of every router error in the fixtures => the class it maps to. Keeps
+     * 403 target_blocked for older routers, though the fixtures no longer carry it.
+     */
     private const ERROR_CLASSES = [
         '400 invalid_request' => BadRequestException::class,
         '400 target_not_allowed' => BadRequestException::class,
@@ -59,6 +62,7 @@ final class ContractTest extends TestCase
         '413 payload_too_large' => BadRequestException::class,
         '422 no_route' => BadRequestException::class,
         '429 concurrency_limit_reached' => RateLimitException::class,
+        '429 target_rate_limited' => RateLimitException::class,
         '500 internal_error' => ServerException::class,
         '502 invalid_target_answer' => ServerException::class,
         '502 target_unreached' => TargetUnreachedException::class,

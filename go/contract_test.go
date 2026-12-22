@@ -279,7 +279,8 @@ type statusCode struct {
 	code   string
 }
 
-// expectedKind maps every (status, code) pair in the fixtures to its error kind.
+// expectedKind maps every (status, code) pair in the fixtures to its error kind. It keeps
+// 403 target_blocked for older routers, though the fixtures no longer carry it.
 var expectedKind = map[statusCode]doublecrawl.Kind{
 	{400, "invalid_request"}:           doublecrawl.KindBadRequest,
 	{400, "target_not_allowed"}:        doublecrawl.KindBadRequest,
@@ -292,6 +293,7 @@ var expectedKind = map[statusCode]doublecrawl.Kind{
 	{413, "payload_too_large"}:         doublecrawl.KindBadRequest,
 	{422, "no_route"}:                  doublecrawl.KindBadRequest,
 	{429, "concurrency_limit_reached"}: doublecrawl.KindRateLimit,
+	{429, "target_rate_limited"}:       doublecrawl.KindRateLimit,
 	{500, "internal_error"}:            doublecrawl.KindServer,
 	{502, "invalid_target_answer"}:     doublecrawl.KindServer,
 	{502, "target_unreached"}:          doublecrawl.KindTargetUnreached,

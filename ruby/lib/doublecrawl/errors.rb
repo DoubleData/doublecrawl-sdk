@@ -114,12 +114,13 @@ module DoubleCrawl
   # This key or account may not do this (403).
   class PermissionDeniedError < APIError; end
 
-  # The target's domain is on DoubleCrawl's restricted list (403 +target_blocked+). Not fetched
-  # and not billed, unless the URL redirected to a restricted domain: then the fetch is billed and its
-  # content withheld. Never retried.
+  # The target's domain is on DoubleCrawl's restricted list (403 +target_blocked+, from older
+  # routers). Not fetched and not billed, unless the URL redirected to a restricted domain: then
+  # the fetch is billed and its content withheld. Never retried.
   class TargetBlockedError < PermissionDeniedError; end
 
-  # Too many requests (429).
+  # Too many requests (429 +concurrency_limit_reached+), or the target's domain is paced
+  # (429 +target_rate_limited+, not billed).
   class RateLimitError < APIError; end
 
   # No route reached the target (502 +target_unreached+).

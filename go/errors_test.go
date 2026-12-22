@@ -22,3 +22,9 @@ func TestTargetBlockedKind(t *testing.T) {
 		t.Error("a plain 403 matches ErrTargetBlocked")
 	}
 }
+
+func TestTargetRateLimitedKind(t *testing.T) {
+	if k := apiKind(429, "target_rate_limited"); k != KindRateLimit {
+		t.Fatalf("kind %v, want %v", k, KindRateLimit)
+	}
+}
