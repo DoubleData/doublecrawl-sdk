@@ -238,9 +238,14 @@ at most once by default, and gives `fetch` a 95-second timeout that cannot go be
 the full table in its language's spelling: [Node](./node#errors) · [Python](./python#errors) · [Go](./go#errors) ·
 [PHP](./php#errors) · [Ruby](./ruby#errors) · [Java](./java#errors).
 
-A `403 target_blocked` means the domain is on DoubleCrawl's restricted list (government sites). It raises the
-target-blocked error, a subclass of the permission-denied error, and is never retried. A domain on the list is
-refused before any fetch and not billed. A URL that redirected to a restricted domain (a link shortener too), or
+A `429 target_rate_limited` means the target's domain is paced: government sites get at most 2 requests per
+second per domain across all DoubleCrawl users, and no slot came free in time. It raises the rate-limit error, the
+same class as `429 concurrency_limit_reached`, and is not billed. Wait the `Retry-After` it carries (1 second) and
+send it again; `fetch` does not retry it on its own.
+
+Routers before ADR 0076 refused those domains with `403 target_blocked` instead; the SDKs still handle it. It
+raises the target-blocked error, a subclass of the permission-denied error, and is never retried. A domain on the
+list is refused before any fetch and not billed. A URL that redirected to a restricted domain (a link shortener too), or
 a page that declares itself on one, was already fetched: that fetch is billed, but its content is withheld.
 
 With the default 95-second timeout, a retry fits only when the first attempt failed within about 4 seconds;

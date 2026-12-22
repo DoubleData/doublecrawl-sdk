@@ -125,13 +125,14 @@ class PermissionDeniedError(APIError):
 
 
 class TargetBlockedError(PermissionDeniedError):
-    """The target's domain is on DoubleCrawl's restricted list (403 `target_blocked`). Not fetched
-    and not billed, unless the URL redirected to a restricted domain: then the fetch is billed and its
-    content withheld. Never retried."""
+    """The target's domain is on DoubleCrawl's restricted list (403 `target_blocked`, from routers
+    before ADR 0076). Not fetched and not billed, unless the URL redirected to a restricted domain:
+    then the fetch is billed and its content withheld. Never retried."""
 
 
 class RateLimitError(APIError):
-    """Too many requests (429)."""
+    """Too many requests (429 `concurrency_limit_reached`), or the target's domain is paced (429
+    `target_rate_limited`, not billed)."""
 
 
 class TargetUnreachedError(APIError):
