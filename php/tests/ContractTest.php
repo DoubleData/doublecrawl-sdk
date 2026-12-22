@@ -59,6 +59,7 @@ final class ContractTest extends TestCase
         '413 payload_too_large' => BadRequestException::class,
         '422 no_route' => BadRequestException::class,
         '429 concurrency_limit_reached' => RateLimitException::class,
+        '429 target_rate_limited' => RateLimitException::class,
         '500 internal_error' => ServerException::class,
         '502 invalid_target_answer' => ServerException::class,
         '502 target_unreached' => TargetUnreachedException::class,
