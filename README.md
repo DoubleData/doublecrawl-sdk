@@ -243,7 +243,7 @@ second per domain across all DoubleCrawl users, and no slot came free in time. I
 same class as `429 concurrency_limit_reached`, and is not billed. Wait the `Retry-After` it carries (1 second) and
 send it again; `fetch` does not retry it on its own.
 
-Routers before ADR 0076 refused those domains with `403 target_blocked` instead; the SDKs still handle it. It
+Older routers refused those domains with `403 target_blocked` instead; the SDKs still handle it. It
 raises the target-blocked error, a subclass of the permission-denied error, and is never retried. A domain on the
 list is refused before any fetch and not billed. A URL that redirected to a restricted domain (a link shortener too), or
 a page that declares itself on one, was already fetched: that fetch is billed, but its content is withheld.

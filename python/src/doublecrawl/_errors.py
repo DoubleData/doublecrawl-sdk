@@ -125,8 +125,8 @@ class PermissionDeniedError(APIError):
 
 
 class TargetBlockedError(PermissionDeniedError):
-    """The target's domain is on DoubleCrawl's restricted list (403 `target_blocked`, from routers
-    before ADR 0076). Not fetched and not billed, unless the URL redirected to a restricted domain:
+    """The target's domain is on DoubleCrawl's restricted list (403 `target_blocked`, from older
+    routers). Not fetched and not billed, unless the URL redirected to a restricted domain:
     then the fetch is billed and its content withheld. Never retried."""
 
 

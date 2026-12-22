@@ -98,7 +98,7 @@ export class PermissionDeniedError extends APIError {
   override name = 'PermissionDeniedError';
 }
 
-/** 403 `target_blocked`, from routers before ADR 0076: the domain is on DoubleCrawl's restricted list. Never retried; not billed unless the URL redirected to a restricted domain (then the fetch is billed, content withheld). */
+/** 403 `target_blocked`, from older routers: the domain is on DoubleCrawl's restricted list. Never retried; not billed unless the URL redirected to a restricted domain (then the fetch is billed, content withheld). */
 export class TargetBlockedError extends PermissionDeniedError {
   override name = 'TargetBlockedError';
 }
