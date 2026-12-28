@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
@@ -266,6 +267,30 @@ class DoubleCrawlTest {
         builder.header("Bad Name", "x").header("Accept", "application/json");
         client.fetch(request);
         assertEquals(MAPPER.readTree("{\"Accept\":[\"text/html\"]}"), sentJson().get("headers"));
+    }
+
+    @Test
+    void testFormatAndContentSentAndRead() throws Exception {
+        answer("delivered", new byte[0], "X-DD-Format", "raw", "X-DD-Format-Reason", "not_html");
+        delivered("ok");
+        Page page =
+                client.fetch(
+                        FetchRequest.builder("https://example.com/")
+                                .format(Format.MARKDOWN)
+                                .content(Content.MAIN)
+                                .build());
+        assertEquals(Optional.of("raw"), page.format());
+        assertEquals(Optional.of("not_html"), page.formatReason());
+        JsonNode sent = sentJson();
+        assertEquals("markdown", sent.get("format").asText());
+        assertEquals("main", sent.get("content").asText());
+
+        page = client.fetch("https://example.com/");
+        assertEquals(Optional.empty(), page.format());
+        assertEquals(Optional.empty(), page.formatReason());
+        sent = sentJson();
+        assertFalse(sent.has("format"));
+        assertFalse(sent.has("content"));
     }
 
     @Test

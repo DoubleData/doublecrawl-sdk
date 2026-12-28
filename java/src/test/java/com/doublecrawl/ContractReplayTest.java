@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.doublecrawl.errors.ApiException;
 import com.doublecrawl.errors.AuthenticationException;
@@ -15,12 +16,14 @@ import com.doublecrawl.errors.RateLimitException;
 import com.doublecrawl.errors.ServerException;
 import com.doublecrawl.errors.TargetBlockedException;
 import com.doublecrawl.errors.TargetUnreachedException;
+import com.doublecrawl.errors.ValidationException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
@@ -80,6 +83,23 @@ class ContractReplayTest {
                 fetch.sessionId(valid(sessionId) ? sessionId : "contract-session");
             }
 
+            if (ownTarget
+                    && "invalid_request".equals(expect.path("code").asText())
+                    && (target.has("format") || target.has("content"))) {
+                // A format or content the service rejects cannot be sent: it has no constant, or
+                // build() rejects it.
+                RuntimeException e =
+                        assertThrows(RuntimeException.class, () -> options(fetch, target).build());
+                assertTrue(
+                        e instanceof IllegalArgumentException || e instanceof ValidationException,
+                        e.toString());
+                assertEquals(0, server.getRequestCount());
+                return;
+            }
+            if (ownTarget) {
+                options(fetch, target);
+            }
+
             try (DoubleCrawl client =
                     DoubleCrawl.builder()
                             .apiKey(KEY)
@@ -137,6 +157,19 @@ class ContractReplayTest {
         if (expect.has("retryAfterMs")) {
             assertEquals(OptionalLong.of(expect.get("retryAfterMs").asLong()), page.retryAfterMs());
         }
+        assertEquals(Optional.ofNullable(expect.path("format").textValue()), page.format());
+        assertEquals(
+                Optional.ofNullable(expect.path("formatReason").textValue()), page.formatReason());
+    }
+
+    private static FetchRequest.Builder options(FetchRequest.Builder fetch, JsonNode target) {
+        if (target.has("format")) {
+            fetch.format(Format.valueOf(target.get("format").asText().toUpperCase(Locale.ROOT)));
+        }
+        if (target.has("content")) {
+            fetch.content(Content.valueOf(target.get("content").asText().toUpperCase(Locale.ROOT)));
+        }
+        return fetch;
     }
 
     private static void checkError(

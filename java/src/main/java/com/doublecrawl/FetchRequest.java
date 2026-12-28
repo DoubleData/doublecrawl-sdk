@@ -36,6 +36,8 @@ public final class FetchRequest {
     private final String country;
     private final String sessionId;
     private final Redirect redirect;
+    private final Format format;
+    private final Content content;
     private final String requestId;
     private final Duration timeout;
 
@@ -49,6 +51,8 @@ public final class FetchRequest {
         country = b.country == null ? null : b.country.toLowerCase(Locale.ROOT);
         sessionId = b.sessionId;
         redirect = b.redirect;
+        format = b.format;
+        content = b.content;
         requestId = b.requestId;
         timeout = b.timeout;
     }
@@ -102,6 +106,12 @@ public final class FetchRequest {
         if (redirect == Redirect.MANUAL) {
             json.put("redirect", redirect.value());
         }
+        if (format != null) {
+            json.put("format", format.value());
+        }
+        if (content != null) {
+            json.put("content", content.value());
+        }
         return json.toString().getBytes(StandardCharsets.UTF_8);
     }
 
@@ -131,6 +141,8 @@ public final class FetchRequest {
         private String country;
         private String sessionId;
         private Redirect redirect;
+        private Format format;
+        private Content content;
         private String requestId;
         private Duration timeout;
 
@@ -210,6 +222,25 @@ public final class FetchRequest {
         }
 
         /**
+         * @param format the form the body comes back in; {@link Format#RAW} when not set
+         * @return this builder
+         */
+        public Builder format(Format format) {
+            this.format = format;
+            return this;
+        }
+
+        /**
+         * @param content how much of the page the Markdown keeps; needs {@link Format#MARKDOWN}.
+         *     {@link Content#FULL} when not set
+         * @return this builder
+         */
+        public Builder content(Content content) {
+            this.content = content;
+            return this;
+        }
+
+        /**
          * @param requestId id for this request, 1-128 characters of {@code [A-Za-z0-9._-]}; random
          *     when not set
          * @return this builder
@@ -245,6 +276,9 @@ public final class FetchRequest {
             }
             if (country != null && !COUNTRY.matcher(country).matches()) {
                 throw new ValidationException("country must be a two-letter code");
+            }
+            if (content == Content.MAIN && format != Format.MARKDOWN) {
+                throw new ValidationException("content MAIN needs format MARKDOWN");
             }
             checkId("sessionId", sessionId);
             checkId("requestId", requestId);

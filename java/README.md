@@ -38,6 +38,7 @@ exceptions, built on OkHttp and Jackson.
 - [Quickstart](#quickstart)
 - [Configuration](#configuration)
 - [Fetching pages](#fetching-pages)
+  - [Markdown](#markdown)
 - [The `Page`](#the-page)
 - [Errors](#errors)
 - [Retries](#retries)
@@ -206,6 +207,8 @@ are fine, and it is sent exactly as you give it. The options on `FetchRequest.bu
 | `redirect(Redirect)` | `FOLLOW` | `Redirect.MANUAL` returns a redirect as the page instead of following it |
 | `requestId(String)` | random | Your id for the call, `[A-Za-z0-9._-]{1,128}` |
 | `timeout(Duration)` | client's | Timeout of this call, 90 seconds to 24 hours |
+| `format(Format)` | `RAW` | `Format.MARKDOWN` asks for the page as Markdown, see [Markdown](#markdown) |
+| `content(Content)` | `FULL` | `Content.MAIN` leaves out the page's menus, header, footer and asides; needs `Format.MARKDOWN` |
 
 ```java
 // A header with two values, sent in order
@@ -226,8 +229,39 @@ you and `Content-Encoding` and `Content-Length` are removed from `page.headers()
 `zstd`), bodies that fail to decode, and bodies that would decode to more than 16 MiB are left as sent and keep
 their `Content-Encoding`.
 
-Arguments are checked before anything is sent: a bad URL, header name, id, country, redirect mode or timeout
-makes `build()` (or `fetch(url)`) throw `ValidationException` and nothing is sent.
+Arguments are checked before anything is sent: a bad URL, header name, id, country, redirect mode or timeout,
+or `Content.MAIN` without `Format.MARKDOWN`, makes `build()` (or `fetch(url)`) throw `ValidationException` and
+nothing is sent.
+
+### Markdown
+
+`format(Format.MARKDOWN)` asks for the page as Markdown. It costs the same as the raw page. The text starts with
+front matter (title, description, image); the page's JSON-LD, if any, follows it in one `json` code block,
+which can hold several JSON values one after another. `content(Content.MAIN)` also leaves out what the page
+marks up as menus, header, footer and asides; if that cuts something you need, such as a next-page link, fetch
+again without it (a new, billed request).
+
+Asking for Markdown never fails a request: a body that is not HTML (JSON, a PDF, an image) or cannot be
+converted comes back as the website sent it. So check `page.format()` before reading the body as Markdown;
+`page.formatReason()` says why it was not converted. Data in attributes and scripts is not in the Markdown:
+fetch the raw page for that. The Markdown is the website's content, so treat it as untrusted.
+
+```java
+Page page =
+        client.fetch(
+                FetchRequest.builder("https://example.com/")
+                        .format(Format.MARKDOWN)
+                        .content(Content.MAIN)
+                        .build());
+if ("markdown".equals(page.format().orElse(""))) {
+    String markdown = page.text();
+} else {
+    byte[] raw = page.body(); // as the website sent it; page.formatReason() says why
+}
+```
+
+With `Content.MAIN`, the `X-DD-Format-Content` header is `main` when something was cut and `full` when nothing
+was, and `X-DD-Format-Full-Bytes` is the size of the whole page's Markdown: read them from `page.headers()`.
 
 ## The `Page`
 
@@ -249,6 +283,8 @@ service's verdict are separate:
 | `sessionId()` | `Optional<String>` | The session the call used |
 | `sessionState()` | `Optional<String>` | `new`, `continued` or `rotated` (`Page.SESSION_NEW`, `SESSION_CONTINUED`, `SESSION_ROTATED`) |
 | `retryAfterMs()` | `OptionalLong` | How long the service advises waiting before asking again |
+| `format()` | `Optional<String>` | `markdown` when the body was converted, `raw` when it is as the website sent it, empty when Markdown was not asked for; new values may appear. See [Markdown](#markdown) |
+| `formatReason()` | `Optional<String>` | Why the body is `raw`, such as `not_html`, `too_large` or `busy`; new values may appear |
 | `raiseForOutcome()` | `Page` | Returns the page when delivered; throws `AbsentException` or `RefusedException` otherwise |
 
 ```java

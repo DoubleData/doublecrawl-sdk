@@ -86,6 +86,16 @@ class FetchRequestTest {
     }
 
     @Test
+    void testValidationRejectsContentMainWithoutMarkdown() {
+        assertThrows(ValidationException.class, () -> valid().content(Content.MAIN).build());
+        assertThrows(
+                ValidationException.class,
+                () -> valid().format(Format.RAW).content(Content.MAIN).build());
+        valid().format(Format.MARKDOWN).content(Content.MAIN).build();
+        valid().format(Format.RAW).content(Content.FULL).build();
+    }
+
+    @Test
     void testValidationRejectsTimeout() {
         ValidationException e =
                 assertThrows(

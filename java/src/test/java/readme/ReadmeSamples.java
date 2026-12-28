@@ -1,7 +1,9 @@
 package readme;
 
+import com.doublecrawl.Content;
 import com.doublecrawl.DoubleCrawl;
 import com.doublecrawl.FetchRequest;
+import com.doublecrawl.Format;
 import com.doublecrawl.Page;
 import com.doublecrawl.UsageQuery;
 import com.doublecrawl.errors.AbsentException;
@@ -87,6 +89,20 @@ final class ReadmeSamples {
                         .header("Accept", "text/html")
                         .header("Accept", "application/json")
                         .build());
+    }
+
+    static void markdown(DoubleCrawl client) {
+        Page page =
+                client.fetch(
+                        FetchRequest.builder("https://example.com/")
+                                .format(Format.MARKDOWN)
+                                .content(Content.MAIN)
+                                .build());
+        if ("markdown".equals(page.format().orElse(""))) {
+            String markdown = page.text();
+        } else {
+            byte[] raw = page.body(); // as the website sent it; page.formatReason() says why
+        }
     }
 
     static void raiseForOutcome(DoubleCrawl client) {

@@ -31,6 +31,8 @@ public final class Page {
     private final Long redirects;
     private final String sessionId;
     private final String sessionState;
+    private final String format;
+    private final String formatReason;
 
     private final Long retryAfterMs;
 
@@ -45,6 +47,8 @@ public final class Page {
         redirects = Answers.parseLong(Answers.first(headers, "X-DD-Redirects"));
         sessionId = Answers.first(headers, "X-DD-Session-Id");
         sessionState = Answers.first(headers, "X-DD-Session-State");
+        format = Answers.first(headers, "X-DD-Format");
+        formatReason = Answers.first(headers, "X-DD-Format-Reason");
         retryAfterMs = Answers.retryAfter(Answers.first(headers, "X-DD-Retry-After-Ms"));
     }
 
@@ -145,6 +149,23 @@ public final class Page {
      */
     public Optional<String> sessionState() {
         return Optional.ofNullable(sessionState);
+    }
+
+    /**
+     * Whether the body is Markdown, from {@code X-DD-Format}. New values may appear.
+     *
+     * @return {@code "markdown"} when the body was converted, {@code "raw"} when it is as the
+     *     website sent it; empty when Markdown was not asked for
+     */
+    public Optional<String> format() {
+        return Optional.ofNullable(format);
+    }
+
+    /**
+     * @return why the body is {@code "raw"}, such as {@code "not_html"}; new values may appear
+     */
+    public Optional<String> formatReason() {
+        return Optional.ofNullable(formatReason);
     }
 
     /**
