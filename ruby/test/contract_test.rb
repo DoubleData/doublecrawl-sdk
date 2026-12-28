@@ -23,7 +23,8 @@ class ContractTest < Minitest::Test
     [429, "target_rate_limited"] => DoubleCrawl::RateLimitError,
     [500, "internal_error"] => DoubleCrawl::ServerError,
     [502, "target_unreached"] => DoubleCrawl::TargetUnreachedError,
-    [502, "invalid_target_answer"] => DoubleCrawl::ServerError
+    [502, "invalid_target_answer"] => DoubleCrawl::ServerError,
+    [502, "response_too_large"] => DoubleCrawl::ServerError
   }.freeze
 
   FIXTURES["cases"].each_with_index do |fixture, index|
@@ -50,11 +51,18 @@ class ContractTest < Minitest::Test
 
     stub_router(status: response["status"], body: response["bodyBase64"].unpack1("m0"),
       headers: response["headers"].group_by(&:first).transform_values { |pairs| pairs.map(&:last) })
-    url, options = target ? [target["url"], {method: target["method"], headers: target["headers"] || {}}] : ["https://example.com/", {}]
+    url, options = target ? [target["url"], {method: target["method"], headers: target["headers"] || {}, format: target["format"], content: target["content"]}] : ["https://example.com/", {}]
     result = begin
       client(max_retries: 0).fetch(url, **options, request_id: request_id, session_id: session_id)
     rescue DoubleCrawl::Error => error
       error
+    end
+
+    # A format or content the service rejects is rejected here first, before anything is sent.
+    if expect["code"] == "invalid_request" && (target&.key?("format") || target&.key?("content"))
+      assert_instance_of DoubleCrawl::ValidationError, result
+      assert_empty @requests
+      return
     end
 
     assert_request_side(request, session_id) if target && ids_valid && request["token"]
@@ -98,7 +106,8 @@ class ContractTest < Minitest::Test
       assert_equal expect["bodyText"], page.text
     end
     {"sessionId" => :session_id, "sessionState" => :session_state, "finalUrl" => :final_url,
-     "redirects" => :redirects, "retryAfterMs" => :retry_after_ms}.each do |key, reader|
+     "redirects" => :redirects, "retryAfterMs" => :retry_after_ms, "format" => :format,
+     "formatReason" => :format_reason}.each do |key, reader|
       assert_equal expect[key], page.public_send(reader), reader if expect.key?(key)
     end
   end

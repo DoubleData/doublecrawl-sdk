@@ -34,6 +34,7 @@ alone: no runtime dependencies.
 - [Quickstart](#quickstart)
 - [Configuration](#configuration)
 - [Fetching pages](#fetching-pages)
+  - [Markdown](#markdown)
 - [The `Page`](#the-page)
 - [Errors](#errors)
 - [Retries](#retries)
@@ -125,7 +126,7 @@ any other.
 
 ```text
 client.fetch(url, method: "GET", headers: {}, body: nil, country: nil, session_id: nil,
-             redirect: nil, request_id: nil, timeout: nil) -> DoubleCrawl::Page
+             redirect: nil, request_id: nil, timeout: nil, format: nil, content: nil) -> DoubleCrawl::Page
 ```
 
 `url` must be an absolute `http://` or `https://` URL with a host and, if given, a port from 1 to 65535,
@@ -143,6 +144,8 @@ unchanged. The other arguments are keywords:
 | `redirect:` | `"follow"` or `"manual"` | `nil` (follows redirects) | `"manual"` returns a redirect as the page instead of following it |
 | `request_id:` | `String` | random | Your id for the call, `[A-Za-z0-9._-]{1,128}` |
 | `timeout:` | `Numeric` | the client's | Seconds this call may take, at least `90` |
+| `format:` | `"raw"` or `"markdown"` | `nil` (the page as sent) | `"markdown"` asks for the page as Markdown, see [Markdown](#markdown) |
+| `content:` | `"full"` or `"main"` | `nil` (the whole page) | `"main"` leaves out the page's menus, header, footer and asides; needs `format: "markdown"` |
 
 ```ruby
 require "doublecrawl"
@@ -162,7 +165,37 @@ set one and the target answers with `gzip` or `deflate`, the body is decoded for
 and bodies that would decode to more than 16 MiB are left as sent and keep their `Content-Encoding`.
 
 Arguments are checked before anything is sent: a bad URL, header name, session id, request id, country,
-redirect mode or timeout, or an argument of the wrong type, raises `DoubleCrawl::ValidationError` and nothing is sent.
+redirect mode, format, content (`"main"` without `"markdown"` too) or timeout, or an argument of the wrong type,
+raises `DoubleCrawl::ValidationError` and nothing is sent.
+
+### Markdown
+
+`format: "markdown"` asks for the page as Markdown. It costs the same as the raw page. The text starts with
+front matter (title, description, image); the page's JSON-LD, if any, follows it in one `json` code block,
+which can hold several JSON values one after another. `content: "main"` also leaves out what the page marks up
+as menus, header, footer and asides; if that cuts something you need, such as a next-page link, fetch again
+without it (a new, billed request).
+
+Asking for Markdown never fails a request: a body that is not HTML (JSON, a PDF, an image) or cannot be
+converted comes back as the website sent it. So check `page.format` before reading the body as Markdown;
+`page.format_reason` says why it was not converted. Data in attributes and scripts is not in the Markdown:
+fetch the raw page for that. The Markdown is the website's content, so treat it as untrusted.
+
+```ruby
+require "doublecrawl"
+
+client = DoubleCrawl::Client.new
+page = client.fetch("https://example.com/", format: "markdown", content: "main")
+if page.format == "markdown"
+  puts page.text
+else
+  puts "not converted: #{page.format_reason}" # the body is as the website sent it
+end
+```
+
+With `content: "main"`, the `X-DD-Format-Content` header is `main` when something was cut and `full` when
+nothing was, and `X-DD-Format-Full-Bytes` is the size of the whole page's Markdown: read them from
+`page.headers`.
 
 ## The `Page`
 
@@ -183,6 +216,8 @@ status and the service's verdict are separate:
 | `session_id` | `String` or `nil` | The session the call used |
 | `session_state` | `String` or `nil` | `new`, `continued` or `rotated` (`Page::SESSION_*`) |
 | `retry_after_ms` | `Integer` or `nil` | How long the service advises waiting before asking again |
+| `format` | `String` or `nil` | `markdown` when the body was converted, `raw` when it is as the website sent it, `nil` when Markdown was not asked for; new values may appear. See [Markdown](#markdown) |
+| `format_reason` | `String` or `nil` | Why the body is `raw`, such as `not_html`, `too_large` or `busy`; new values may appear |
 | `raise_for_outcome` | `Page` | Returns the page when `delivered`; raises `AbsentError` for `absent`, `RefusedError` otherwise |
 
 ```ruby

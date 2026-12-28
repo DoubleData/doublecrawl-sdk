@@ -100,6 +100,13 @@ class ClientTest < Minitest::Test
     assert_invalid(redirect: "never")
   end
 
+  def test_validation_rejects_format_and_content
+    assert_invalid(format: "pdf")
+    assert_invalid(format: "markdown", content: "article")
+    assert_invalid(content: "main")
+    assert_invalid(format: "raw", content: "main")
+  end
+
   def test_validation_rejects_timeout
     error = assert_invalid(timeout: 10)
     assert_match(/85 s per request/, error.message)
@@ -304,6 +311,20 @@ class ClientTest < Minitest::Test
     assert_equal({"a" => 1}, page.json)
     assert_equal ["delivered", "r1", "https://example.com/x", 2, "s-1", "new", 500],
       [page.outcome, page.request_id, page.final_url, page.redirects, page.session_id, page.session_state, page.retry_after_ms]
+  end
+
+  def test_format_and_content_sent
+    stub_router(headers: TARGET.merge("X-DD-Format" => "raw", "X-DD-Format-Reason" => "not_html"))
+    page = client.fetch("https://example.com/", format: "markdown", content: "main")
+    assert_equal "markdown", sent_json["format"]
+    assert_equal "main", sent_json["content"]
+    assert_equal ["raw", "not_html"], [page.format, page.format_reason]
+
+    stub_router
+    page = client.fetch("https://example.com/")
+    refute sent_json.key?("format")
+    refute sent_json.key?("content")
+    assert_equal [nil, nil], [page.format, page.format_reason]
   end
 
   def test_page_is_read_only

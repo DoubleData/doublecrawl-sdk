@@ -74,6 +74,11 @@ module DoubleCrawl
     attr_reader :session_state
     # @return [Integer, nil] how long to wait before asking again, in milliseconds
     attr_reader :retry_after_ms
+    # @return [String, nil] +markdown+ when the body was converted, +raw+ when it is as the website sent it; nil
+    #   when Markdown was not asked for. New values may appear.
+    attr_reader :format
+    # @return [String, nil] why the body is +raw+, such as +not_html+; new values may appear
+    attr_reader :format_reason
 
     # @api private
     def initialize(status, headers, body)
@@ -87,6 +92,8 @@ module DoubleCrawl
       @session_id = headers["X-DD-Session-Id"]
       @session_state = headers["X-DD-Session-State"]
       @retry_after_ms = Wire.integer(headers["X-DD-Retry-After-Ms"])
+      @format = headers["X-DD-Format"]
+      @format_reason = headers["X-DD-Format-Reason"]
     end
 
     # @return [String] the body as UTF-8, invalid bytes replaced by U+FFFD
