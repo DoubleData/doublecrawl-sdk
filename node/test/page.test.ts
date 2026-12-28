@@ -85,6 +85,15 @@ describe('page', () => {
     expect(page.redirects).toBeNull();
     expect(page.sessionId).toBeNull();
     expect(page.sessionState).toBeNull();
+    expect(page.format).toBeNull();
+    expect(page.formatReason).toBeNull();
+  });
+
+  it('reads the format headers', async () => {
+    server.reply(targetReply('{"a":1}', [['X-DD-Format', 'raw'], ['X-DD-Format-Reason', 'not_html']]));
+    const page = await fetchPage();
+    expect(page.format).toBe('raw');
+    expect(page.formatReason).toBe('not_html');
   });
 
   it('raise for outcome', async () => {

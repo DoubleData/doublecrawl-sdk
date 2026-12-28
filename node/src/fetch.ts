@@ -34,6 +34,10 @@ export interface FetchOptions {
   sessionId?: string | undefined;
   /** `follow` (default) or `manual` to get redirects back as pages. */
   redirect?: 'follow' | 'manual' | undefined;
+  /** `raw` (default) or `markdown` to have an HTML page turned into Markdown. Check `Page.format`: what is not HTML comes back as sent. */
+  format?: 'raw' | 'markdown' | undefined;
+  /** `full` (default) or `main` to leave out what the page marks up as menu, header, footer and asides; `main` needs `format: 'markdown'`. */
+  content?: 'full' | 'main' | undefined;
   /** Request id (`[A-Za-z0-9._-]{1,128}`), default a random 32-hex id. */
   requestId?: string | undefined;
   /** Timeout for the whole call in milliseconds, at least 90000. Defaults to the client's. */
@@ -166,6 +170,15 @@ function buildPayload(url: string, options: FetchOptions): { method: string } & 
   if (options.redirect !== undefined && options.redirect !== 'follow' && options.redirect !== 'manual') {
     throw new ValidationError(`redirect must be "follow" or "manual", got ${JSON.stringify(options.redirect)}`);
   }
+  if (options.format !== undefined && options.format !== 'raw' && options.format !== 'markdown') {
+    throw new ValidationError(`format must be "raw" or "markdown", got ${JSON.stringify(options.format)}`);
+  }
+  if (options.content !== undefined && options.content !== 'full' && options.content !== 'main') {
+    throw new ValidationError(`content must be "full" or "main", got ${JSON.stringify(options.content)}`);
+  }
+  if (options.content === 'main' && options.format !== 'markdown') {
+    throw new ValidationError('content "main" needs format "markdown"');
+  }
   const headers = targetHeaders(options.headers);
   return {
     url,
@@ -177,6 +190,8 @@ function buildPayload(url: string, options: FetchOptions): { method: string } & 
     ...(options.body !== undefined && { body: bodyBytes(options.body).toString('base64') }),
     ...(options.country !== undefined && { country: options.country.toLowerCase() }),
     ...(options.redirect === 'manual' && { redirect: 'manual' }),
+    ...(options.format !== undefined && { format: options.format }),
+    ...(options.content !== undefined && { content: options.content }),
   };
 }
 
