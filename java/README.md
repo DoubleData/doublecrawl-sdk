@@ -12,7 +12,7 @@
 
 <!-- x-release-please-start-version -->
 ```kotlin
-implementation("com.doublecrawl:doublecrawl:0.1.0")
+implementation("com.doublecrawl:doublecrawl:0.2.0")
 ```
 <!-- x-release-please-end -->
 
@@ -67,7 +67,7 @@ Gradle (Kotlin DSL):
 
 ```kotlin
 dependencies {
-    implementation("com.doublecrawl:doublecrawl:0.1.0")
+    implementation("com.doublecrawl:doublecrawl:0.2.0")
 }
 ```
 
@@ -75,7 +75,7 @@ Gradle (Groovy DSL):
 
 ```groovy
 dependencies {
-    implementation 'com.doublecrawl:doublecrawl:0.1.0'
+    implementation 'com.doublecrawl:doublecrawl:0.2.0'
 }
 ```
 
@@ -85,7 +85,7 @@ Maven:
 <dependency>
   <groupId>com.doublecrawl</groupId>
   <artifactId>doublecrawl</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
 </dependency>
 ```
 <!-- x-release-please-end -->
