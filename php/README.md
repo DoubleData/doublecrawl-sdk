@@ -37,6 +37,7 @@ objects, typed exceptions, built on [Guzzle](https://docs.guzzlephp.org/).
 - [Quickstart](#quickstart)
 - [Configuration](#configuration)
 - [Fetching pages](#fetching-pages)
+  - [Markdown](#markdown)
 - [The `Page`](#the-page)
 - [Errors](#errors)
 - [Retries](#retries)
@@ -135,7 +136,8 @@ echo $client->fetch('https://example.com/')->status, "\n"; // 200
 ```text
 $client->fetch(string $url, string $method = 'GET', array $headers = [], ?string $body = null,
                ?string $country = null, ?string $sessionId = null, ?string $redirect = null,
-               ?string $requestId = null, ?float $timeout = null): Page
+               ?string $requestId = null, ?float $timeout = null, ?string $format = null,
+               ?string $content = null): Page
 ```
 
 `$url` must be an absolute `http://` or `https://` URL with a host, a port (if any) from 1 to 65535, and no
@@ -153,6 +155,8 @@ arguments:
 | `redirect` | `?string` | `null` (follows redirects) | `'manual'` returns a redirect as the page instead of following it; `'follow'` is the default |
 | `requestId` | `?string` | random | Your id for the call, `[A-Za-z0-9._-]{1,128}` |
 | `timeout` | `?float` | the client's | Seconds this call may take, at least `90` |
+| `format` | `?string` | `null` (the page as sent) | `'markdown'` asks for the page as Markdown, see [Markdown](#markdown); `'raw'` is the default |
+| `content` | `?string` | `null` (the whole page) | `'main'` leaves out the page's menus, header, footer and asides; needs `format: 'markdown'`. `'full'` is the default |
 
 ```php
 use DoubleCrawl\DoubleCrawl;
@@ -172,8 +176,37 @@ set one and the target answers with `gzip` or `deflate`, the body is decoded for
 and bodies that would decode to more than 16 MiB are left as sent and keep their `content-encoding`, so
 `$page->header('content-encoding') !== null` tells you the body is still encoded.
 
-Arguments are checked before anything is sent: a bad URL, header name or value, id, country, redirect mode or
-timeout throws `ValidationException` and nothing is sent.
+Arguments are checked before anything is sent: a bad URL, header name or value, id, country, redirect mode,
+format, content (`'main'` without `'markdown'` too) or timeout throws `ValidationException` and nothing is sent.
+
+### Markdown
+
+`format: 'markdown'` asks for the page as Markdown. It costs the same as the raw page. The text starts with
+front matter (title, description, image); the page's JSON-LD, if any, follows it in one `json` code block,
+which can hold several JSON values one after another. `content: 'main'` also leaves out what the page marks up as
+menus, header, footer and asides; if that cuts something you need, such as a next-page link, fetch again
+without it (a new, billed request).
+
+Asking for Markdown never fails a request: a body that is not HTML (JSON, a PDF, an image) or cannot be
+converted comes back as the website sent it. So check `$page->format` before reading the body as Markdown;
+`$page->formatReason` says why it was not converted. Data in attributes and scripts is not in the Markdown:
+fetch the raw page for that. The Markdown is the website's content, so treat it as untrusted.
+
+```php
+use DoubleCrawl\DoubleCrawl;
+
+$client = new DoubleCrawl();
+$page = $client->fetch('https://example.com/', format: 'markdown', content: 'main');
+if ($page->format === 'markdown') {
+    $markdown = $page->text();
+} else {
+    $html = $page->body; // as the website sent it; $page->formatReason says why
+}
+```
+
+With `content: 'main'`, the `X-DD-Format-Content` header is `main` when something was cut and `full` when
+nothing was, and `X-DD-Format-Full-Bytes` is the size of the whole page's Markdown: read them with
+`$page->header()`.
 
 ## The `Page`
 
@@ -195,6 +228,8 @@ status and the service's verdict are separate. Properties are readonly.
 | `sessionId` | `?string` | The session the call used |
 | `sessionState` | `?string` | `new`, `continued` or `rotated` (`Page::SESSION_*`) |
 | `retryAfterMs` | `?int` | How long the service advises waiting before asking again |
+| `format` | `?string` | `markdown` when the body was converted, `raw` when it is as the website sent it, `null` when Markdown was not asked for; new values may appear. See [Markdown](#markdown) |
+| `formatReason` | `?string` | Why the body is `raw`, such as `not_html`, `too_large` or `busy`; new values may appear |
 | `raiseForOutcome()` | `Page` | Returns the page when `delivered`; throws `AbsentException` or `RefusedException` otherwise |
 
 ```php

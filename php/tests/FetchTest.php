@@ -54,6 +54,10 @@ final class FetchTest extends TestCase
         yield 'request id' => [fn(DoubleCrawl $c) => $c->fetch('https://example.com/', requestId: str_repeat('a', 129)), 'requestId'];
         yield 'country' => [fn(DoubleCrawl $c) => $c->fetch('https://example.com/', country: 'DEU'), 'country'];
         yield 'redirect' => [fn(DoubleCrawl $c) => $c->fetch('https://example.com/', redirect: 'never'), 'redirect'];
+        yield 'format' => [fn(DoubleCrawl $c) => $c->fetch('https://example.com/', format: 'pdf'), 'format'];
+        yield 'content' => [fn(DoubleCrawl $c) => $c->fetch('https://example.com/', format: 'markdown', content: 'article'), 'content'];
+        yield 'content main without format' => [fn(DoubleCrawl $c) => $c->fetch('https://example.com/', content: 'main'), 'content main'];
+        yield 'content main with raw' => [fn(DoubleCrawl $c) => $c->fetch('https://example.com/', format: 'raw', content: 'main'), 'content main'];
         yield 'timeout' => [fn(DoubleCrawl $c) => $c->fetch('https://example.com/', timeout: 10.0), '85 s'];
         yield 'timeout: just under 90 s' => [fn(DoubleCrawl $c) => $c->fetch('https://example.com/', timeout: 89.999), '85 s'];
         yield 'timeout: infinite' => [fn(DoubleCrawl $c) => $c->fetch('https://example.com/', timeout: INF), 'timeout'];
@@ -162,6 +166,31 @@ final class FetchTest extends TestCase
         $this->client([self::target()])->fetch('https://example.com/', redirect: 'follow');
 
         self::assertArrayNotHasKey('redirect', $this->sentPayload());
+    }
+
+    public function testFormatAndContentSent(): void
+    {
+        $this->client([self::target()])->fetch('https://example.com/', format: 'markdown', content: 'main');
+
+        $payload = $this->sentPayload();
+        self::assertSame('markdown', $payload['format']);
+        self::assertSame('main', $payload['content']);
+    }
+
+    public function testFormatHeadersRead(): void
+    {
+        $client = $this->client([
+            self::target(headers: ['X-DD-Format' => 'raw', 'X-DD-Format-Reason' => 'not_html']),
+            self::target(),
+        ]);
+
+        $page = $client->fetch('https://example.com/', format: 'markdown');
+        self::assertSame('raw', $page->format);
+        self::assertSame('not_html', $page->formatReason);
+        $page = $client->fetch('https://example.com/');
+        self::assertNull($page->format);
+        self::assertNull($page->formatReason);
+        self::assertSame('{"url":"https://example.com/","method":"GET","headers":{}}', (string) $this->request(1)->getBody());
     }
 
     public function testTextReplacesInvalidUtf8(): void
