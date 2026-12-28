@@ -72,6 +72,8 @@ def build_request(
     country: str | None,
     session_id: str | None,
     redirect: str | None,
+    format: str | None,
+    content: str | None,
     request_id: str | None,
     timeout: float,
 ) -> Request:
@@ -83,6 +85,12 @@ def build_request(
         raise ValidationError(f"country must be two letters, got {country!r}")
     if redirect not in (None, "follow", "manual"):
         raise ValidationError(f"redirect must be 'follow' or 'manual', got {redirect!r}")
+    if format not in (None, "raw", "markdown"):
+        raise ValidationError(f"format must be 'raw' or 'markdown', got {format!r}")
+    if content not in (None, "full", "main"):
+        raise ValidationError(f"content must be 'full' or 'main', got {content!r}")
+    if content == "main" and format != "markdown":
+        raise ValidationError("content 'main' needs format 'markdown'")
     if not _is_number(timeout) or timeout < FETCH_TIMEOUT_FLOOR:
         raise ValidationError(TIMEOUT_TOO_SHORT)
 
@@ -99,6 +107,10 @@ def build_request(
         payload["country"] = country.lower()
     if redirect == "manual":
         payload["redirect"] = "manual"
+    if format is not None:
+        payload["format"] = format
+    if content is not None:
+        payload["content"] = content
 
     sent = {
         "Authorization": f"Bearer {api_key}",
@@ -108,8 +120,8 @@ def build_request(
     }
     if session_id is not None:
         sent["X-DD-Session-Id"] = session_id
-    content = json.dumps(payload, separators=(",", ":")).encode()
-    return Request(payload["method"], f"{base_url.rstrip('/')}/request", sent, content, timeout)
+    data = json.dumps(payload, separators=(",", ":")).encode()
+    return Request(payload["method"], f"{base_url.rstrip('/')}/request", sent, data, timeout)
 
 
 def parse_answer(status: int, headers: httpx.Headers, body: bytes) -> Page:
@@ -281,6 +293,8 @@ def _page(status: int, headers: httpx.Headers, body: bytes) -> Page:
         session_id=headers.get("X-DD-Session-Id"),
         session_state=headers.get("X-DD-Session-State"),
         retry_after_ms=parse_int(headers.get("X-DD-Retry-After-Ms")),
+        format=headers.get("X-DD-Format"),
+        format_reason=headers.get("X-DD-Format-Reason"),
     )
 
 

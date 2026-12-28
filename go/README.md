@@ -173,6 +173,8 @@ non-ASCII characters and stray `%` signs pass. The fields of `FetchOptions`, all
 | `Country` | `string` | none | Two-letter country code to fetch from, such as `"DE"` (see below) |
 | `SessionID` | `string` | none | Send calls from one exit address, see [Sessions](#sessions) |
 | `Redirect` | `string` | `"follow"` | `"manual"` returns a redirect as the page instead of following it |
+| `Format` | `string` | `"raw"` | `"markdown"` turns an HTML page into Markdown, see [Markdown](#markdown) |
+| `Content` | `string` | `"full"` | `"main"` keeps only the page's main content; needs `Format: "markdown"` |
 | `RequestID` | `string` | random | Your id for the call, `[A-Za-z0-9._-]{1,128}` |
 | `Timeout` | `time.Duration` | client's | Timeout of this call, at least 90 s |
 
@@ -194,8 +196,35 @@ uncompressed. If you set one and the target answers with `gzip` or `deflate`, th
 that fail to decode, and bodies that would decode to more than 16 MiB are left as sent and keep their
 `Content-Encoding`.
 
-Arguments are checked before anything is sent: a bad URL, header name, id, country, redirect mode or timeout
-returns a `KindValidation` error and nothing is sent.
+Arguments are checked before anything is sent: a bad URL, header name, id, country, redirect mode, format,
+content or timeout returns a `KindValidation` error and nothing is sent. So does `Content: "main"` without
+`Format: "markdown"`.
+
+### Markdown
+
+Set `Format: "markdown"` to get an HTML page as Markdown. It costs the same as a raw fetch. Asking for it never
+fails the request: what is not HTML (JSON, a PDF, an image) or cannot be converted comes back as the website sent
+it. Check `page.Format` before reading the body as Markdown.
+
+```go
+page, err := client.Fetch(ctx, "https://example.com/", &doublecrawl.FetchOptions{Format: "markdown", Content: "main"})
+if err != nil {
+	log.Fatal(err)
+}
+if page.Format == "markdown" {
+	fmt.Println(page.Text())
+} else {
+	fmt.Println("kept as sent:", page.FormatReason) // such as not_html
+}
+```
+
+The Markdown starts with front matter (title, description, image) and ends with the page's JSON-LD in one
+` ```json ` block, which can hold several JSON values one after another. `Content: "main"` leaves out what the
+page marks up as menu, header, footer and asides. If that cut something you need, such as a next-page link, fetch
+again with `Content: "full"`: a new, billed request. With `main`, `page.Header` holds `X-DD-Format-Content`
+(`main` when something was cut, `full` when nothing was) and `X-DD-Format-Full-Bytes` (the size of the full
+page's Markdown). Data in attributes and scripts is not in the Markdown: use raw for that. The Markdown is the
+website's content: treat it as untrusted.
 
 ## The `Page`
 
@@ -215,6 +244,8 @@ the service's verdict are separate:
 | `Redirects` | `*int` | How many redirects were followed; `nil` when not reported |
 | `SessionID` | `string` | The session the call used; empty without one |
 | `SessionState` | `string` | `new`, `continued` or `rotated` (`SessionNew`, `SessionContinued`, `SessionRotated`); empty without a session |
+| `Format` | `string` | `markdown` when the body was converted, `raw` when it is as the website sent it; empty unless `Format: "markdown"` was asked for |
+| `FormatReason` | `string` | Why the body stayed `raw`, such as `not_html`, `status`, `empty` or `too_large`; new values may appear |
 | `RetryAfter` | `*time.Duration` | How long the service advises waiting before asking again; `nil` when it gave no advice |
 | `CheckOutcome()` | `error` | `nil` when `delivered`; else an `*Error` of kind `KindAbsent` or `KindRefused` carrying the page |
 

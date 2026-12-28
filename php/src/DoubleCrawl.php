@@ -125,6 +125,8 @@ final class DoubleCrawl
      * @param ?string $redirect `follow` (default) or `manual`
      * @param ?string $requestId id for this request; a random one when omitted
      * @param ?float $timeout seconds for this call, at least 90; defaults to the client's
+     * @param ?string $format `raw` (default) or `markdown`; see Page::$format for what came back
+     * @param ?string $content `full` (default) or `main`, the page without its menus, header and footer; needs `markdown`
      *
      * @throws ValidationException when an argument is invalid; nothing is sent
      * @throws ConfigurationException when no API key is set
@@ -142,6 +144,8 @@ final class DoubleCrawl
         ?string $redirect = null,
         ?string $requestId = null,
         ?float $timeout = null,
+        ?string $format = null,
+        ?string $content = null,
     ): Page {
         if ($this->apiKey === null) {
             throw new ConfigurationException('no API key: pass apiKey or set DOUBLECRAWL_API_KEY'
@@ -150,8 +154,8 @@ final class DoubleCrawl
         $timeout ??= $this->timeout;
         $method = $method === '' ? 'GET' : strtoupper($method);
         $deadline = Transport::now() + $timeout;
-        self::validate($url, $headers, $country, $sessionId, $redirect, $requestId, $timeout);
-        $payload = self::payload($url, $method, $headers, $body, $country, $redirect);
+        self::validate($url, $headers, $country, $sessionId, $redirect, $requestId, $timeout, $format, $content);
+        $payload = self::payload($url, $method, $headers, $body, $country, $redirect, $format, $content);
         $requestId ??= bin2hex(random_bytes(16));
 
         $request = new Request('POST', $this->baseUrl . '/request', array_filter([
@@ -279,7 +283,7 @@ final class DoubleCrawl
     }
 
     /** @param array<mixed> $headers checked, since callers without static analysis may pass anything */
-    private static function validate(string $url, array $headers, ?string $country, ?string $sessionId, ?string $redirect, ?string $requestId, float $timeout): void
+    private static function validate(string $url, array $headers, ?string $country, ?string $sessionId, ?string $redirect, ?string $requestId, float $timeout, ?string $format, ?string $content): void
     {
         $problem = self::urlProblem($url);
         self::check($problem === null, 'url ' . $problem);
@@ -294,11 +298,14 @@ final class DoubleCrawl
         self::check($requestId === null || preg_match(self::ID_PATTERN, $requestId) === 1, 'requestId must be 1-128 characters of [A-Za-z0-9._-]');
         self::check($country === null || preg_match('/^[A-Za-z]{2}$/', $country) === 1, 'country must be two letters');
         self::check($redirect === null || $redirect === 'follow' || $redirect === 'manual', 'redirect must be follow or manual');
+        self::check($format === null || $format === 'raw' || $format === 'markdown', 'format must be raw or markdown');
+        self::check($content === null || $content === 'full' || $content === 'main', 'content must be full or main');
+        self::check($content !== 'main' || $format === 'markdown', 'content main needs format markdown');
         self::check(self::isFetchTimeout($timeout), self::TIMEOUT_RULE);
     }
 
     /** @param array<string, string|array<string>> $headers */
-    private static function payload(string $url, string $method, array $headers, ?string $body, ?string $country, ?string $redirect): string
+    private static function payload(string $url, string $method, array $headers, ?string $body, ?string $country, ?string $redirect, ?string $format, ?string $content): string
     {
         $sent = array_map(fn(string|array $value): array => is_array($value) ? array_values($value) : [$value], $headers);
 
@@ -315,6 +322,12 @@ final class DoubleCrawl
         }
         if ($redirect === 'manual') {
             $payload['redirect'] = 'manual';
+        }
+        if ($format !== null) {
+            $payload['format'] = $format;
+        }
+        if ($content !== null) {
+            $payload['content'] = $content;
         }
 
         try {
@@ -441,6 +454,8 @@ final class DoubleCrawl
             sessionId: $response->getHeaderLine('X-DD-Session-Id') ?: null,
             sessionState: $response->getHeaderLine('X-DD-Session-State') ?: null,
             retryAfterMs: Transport::intHeader($response, 'X-DD-Retry-After-Ms'),
+            format: $response->getHeaderLine('X-DD-Format') ?: null,
+            formatReason: $response->getHeaderLine('X-DD-Format-Reason') ?: null,
         );
     }
 

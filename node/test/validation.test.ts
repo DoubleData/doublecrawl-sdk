@@ -112,6 +112,13 @@ describe('validation rejects', () => {
     await rejects('https://example.com/', { redirect: 'error' as 'manual' });
   });
 
+  it('format and content', async () => {
+    await rejects('https://example.com/', { format: 'pdf' as 'raw' });
+    await rejects('https://example.com/', { format: 'markdown', content: 'some' as 'main' });
+    await rejects('https://example.com/', { content: 'main' });
+    await rejects('https://example.com/', { format: 'raw', content: 'main' });
+  });
+
   it('timeout', async () => {
     await expect(client.fetch('https://example.com/', { timeoutMs: 10_000 })).rejects.toThrow(/85 s/);
     await rejects('https://example.com/', { timeoutMs: 89_999 });

@@ -26,6 +26,10 @@ export class Page {
   readonly sessionId: string | null;
   /** Whether the session was new, continued or rotated. */
   readonly sessionState: SessionState | (string & {}) | null;
+  /** `markdown` when the body was turned into Markdown, `raw` when it is as the target sent it; `null` unless `format: 'markdown'` was asked for. */
+  readonly format: 'markdown' | 'raw' | (string & {}) | null;
+  /** Why the body stayed `raw` (`not_html`, `status`, `empty`, `too_large`, ...), else `null`. */
+  readonly formatReason: string | null;
   /** How long the service advises waiting before asking again, in milliseconds. The target's own `Retry-After` is not read. */
   readonly retryAfterMs: number | null;
 
@@ -40,6 +44,8 @@ export class Page {
     this.redirects = intHeader(headers, 'x-dd-redirects');
     this.sessionId = headers.get('x-dd-session-id');
     this.sessionState = headers.get('x-dd-session-state');
+    this.format = headers.get('x-dd-format');
+    this.formatReason = headers.get('x-dd-format-reason');
     this.retryAfterMs = intHeader(headers, 'x-dd-retry-after-ms');
   }
 

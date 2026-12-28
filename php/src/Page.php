@@ -35,6 +35,9 @@ final class Page
      * @param ?string $sessionId the session this request ran in
      * @param ?string $sessionState `new`, `continued` or `rotated`
      * @param ?int $retryAfterMs DoubleCrawl's advice on when to ask again; the target's Retry-After is never read
+     * @param ?string $format `markdown` when the body was converted, `raw` when it is as the website sent it; null
+     *     when Markdown was not asked for. New values may appear
+     * @param ?string $formatReason why the body is `raw`, such as `not_html`; new values may appear
      */
     public function __construct(
         public readonly int $status,
@@ -47,6 +50,8 @@ final class Page
         public readonly ?string $sessionId = null,
         public readonly ?string $sessionState = null,
         public readonly ?int $retryAfterMs = null,
+        public readonly ?string $format = null,
+        public readonly ?string $formatReason = null,
     ) {}
 
     /** First value of a header, looked up case-insensitively. */

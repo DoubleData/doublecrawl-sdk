@@ -14,6 +14,7 @@ use DoubleCrawl\Exception\RateLimitException;
 use DoubleCrawl\Exception\ServerException;
 use DoubleCrawl\Exception\TargetBlockedException;
 use DoubleCrawl\Exception\TargetUnreachedException;
+use DoubleCrawl\Exception\ValidationException;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -36,6 +37,8 @@ use PHPUnit\Framework\TestCase;
  *         finalUrl?: string,
  *         redirects?: int,
  *         retryAfterMs?: int,
+ *         format?: string,
+ *         formatReason?: string,
  *     },
  * }
  */
@@ -65,6 +68,7 @@ final class ContractTest extends TestCase
         '429 target_rate_limited' => RateLimitException::class,
         '500 internal_error' => ServerException::class,
         '502 invalid_target_answer' => ServerException::class,
+        '502 response_too_large' => ServerException::class,
         '502 target_unreached' => TargetUnreachedException::class,
     ];
 
@@ -114,7 +118,7 @@ final class ContractTest extends TestCase
         $request = $case['request'];
         $target = json_decode($request['body'] ?? '', true);
         $replayable = is_array($target) && !array_key_exists('expect', $target);
-        /** @var array{url: string, method: string, headers: array<string, list<string>>} $target */
+        /** @var array{url: string, method: string, headers: array<string, list<string>>, format?: string, content?: string} $target */
         $target = $replayable ? $target : ['url' => 'https://example.com/', 'method' => 'GET', 'headers' => []];
 
         $requestId = $request['headers']['X-DD-Request-Id'] ?? null;
@@ -129,9 +133,22 @@ final class ContractTest extends TestCase
             headers: $target['headers'],
             sessionId: $sessionId === null ? null : ($idsValid ? $sessionId : 'client-chosen-session'),
             requestId: $requestId !== null && preg_match(self::ID_PATTERN, $requestId) === 1 ? $requestId : null,
+            format: $target['format'] ?? null,
+            content: $target['content'] ?? null,
         );
 
         $expect = $case['expect'];
+        // A format or content the service rejects is rejected here first, before anything is sent.
+        if (($expect['code'] ?? null) === 'invalid_request' && (isset($target['format']) || isset($target['content']))) {
+            try {
+                $call();
+                self::fail('expected a ValidationException');
+            } catch (ValidationException) {
+                self::assertSame([], $this->history);
+            }
+
+            return;
+        }
         if ($expect['answeredBy'] === 'target') {
             $page = $call();
             self::assertSame($expect['targetOutcome'] ?? null, $page->outcome);
@@ -148,6 +165,8 @@ final class ContractTest extends TestCase
             self::assertSame($expect['finalUrl'] ?? null, $page->finalUrl);
             self::assertSame($expect['redirects'] ?? null, $page->redirects);
             self::assertSame($expect['retryAfterMs'] ?? null, $page->retryAfterMs);
+            self::assertSame($expect['format'] ?? null, $page->format);
+            self::assertSame($expect['formatReason'] ?? null, $page->formatReason);
         } else {
             try {
                 $call();

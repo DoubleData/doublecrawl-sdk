@@ -175,7 +175,7 @@ negative `max_retries`, a value that is not a finite number, `nodes` that is not
 
 ```text
 client.fetch(url, *, method="GET", headers=None, body=None, country=None, session_id=None,
-             redirect=None, request_id=None, timeout=None) -> Page
+             redirect=None, format=None, content=None, request_id=None, timeout=None) -> Page
 ```
 
 `url` must be an absolute `http://` or `https://` URL with a host. It is sent exactly as you give it, so
@@ -190,6 +190,8 @@ keyword-only:
 | `country` | `str` | none | Two-letter country code to fetch from, such as `"DE"` (see below) |
 | `session_id` | `str` | none | Send calls from one exit address, see [Sessions](#sessions) |
 | `redirect` | `"follow" \| "manual"` | `None` (follows redirects) | `"manual"` returns a redirect as the page instead of following it |
+| `format` | `"raw" \| "markdown"` | `None` (raw) | `"markdown"` turns an HTML page into Markdown, see [Markdown](#markdown) |
+| `content` | `"full" \| "main"` | `None` (full) | `"main"` keeps only the page's main content; needs `format="markdown"` |
 | `request_id` | `str` | random | Your id for the call, `[A-Za-z0-9._-]{1,128}` |
 | `timeout` | `float` | client's | Seconds this call may take, at least `90` |
 
@@ -217,8 +219,34 @@ set one and the target answers with `gzip` or `deflate`, the body is decoded for
 `Content-Length` are removed from `page.headers`. Other encodings (`br`, `zstd`), bodies that fail to decode,
 and bodies that would decode to more than 16 MiB are left as sent and keep their `Content-Encoding`.
 
-Arguments are checked before anything is sent: a bad URL, header name, id, country, redirect mode or timeout
-raises `ValidationError` and nothing is sent.
+Arguments are checked before anything is sent: a bad URL, header name, id, country, redirect mode, format,
+content or timeout raises `ValidationError` and nothing is sent. So does `content="main"` without
+`format="markdown"`.
+
+### Markdown
+
+Set `format="markdown"` to get an HTML page as Markdown. It costs the same as a raw fetch. Asking for it never
+fails the request: what is not HTML (JSON, a PDF, an image) or cannot be converted comes back as the website sent
+it. Check `page.format` before reading the body as Markdown.
+
+```python
+from doublecrawl import DoubleCrawl
+
+with DoubleCrawl() as client:
+    page = client.fetch("https://example.com/", format="markdown", content="main")
+    if page.format == "markdown":
+        print(page.text())
+    else:
+        print("kept as sent:", page.format_reason)
+```
+
+The Markdown starts with front matter (title, description, image) and ends with the page's JSON-LD in one
+` ```json ` block, which can hold several JSON values one after another. `content="main"` leaves out what the
+page marks up as menu, header, footer and asides. If that cut something you need, such as a next-page link, fetch
+again with `content="full"`: a new, billed request. With `main`, `page.headers` holds `X-DD-Format-Content`
+(`main` when something was cut, `full` when nothing was) and `X-DD-Format-Full-Bytes` (the size of the full
+page's Markdown). Data in attributes and scripts is not in the Markdown: use raw for that. The Markdown is the
+website's content: treat it as untrusted.
 
 ## The `Page`
 
@@ -239,6 +267,8 @@ service's verdict are separate:
 | `session_id` | `str \| None` | The session the call used |
 | `session_state` | `SessionState \| None` (a `str`) | `new`, `continued` or `rotated` |
 | `retry_after_ms` | `int \| None` | How long the service advises waiting before asking again |
+| `format` | `str \| None` | `markdown` when the body was converted, `raw` when it is as the website sent it; `None` unless `format="markdown"` was asked for |
+| `format_reason` | `str \| None` | Why the body stayed `raw`, such as `not_html`, `status`, `empty` or `too_large`; new values may appear |
 | `raise_for_outcome()` | `Page` | Returns the page when `delivered`; raises `AbsentError` or `RefusedError` otherwise |
 
 ```python

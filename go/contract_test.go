@@ -44,6 +44,8 @@ type contractCase struct {
 		FinalURL      *string `json:"finalUrl"`
 		Redirects     *int    `json:"redirects"`
 		RetryAfterMs  *int64  `json:"retryAfterMs"`
+		Format        *string `json:"format"`
+		FormatReason  *string `json:"formatReason"`
 	} `json:"expect"`
 }
 
@@ -129,6 +131,14 @@ func replay(t *testing.T, c contractCase) {
 			}
 		}
 	}
+	// A format or content the SDK would refuse is left out, so the service's answer is replayed.
+	format, _ := caseBody["format"].(string)
+	content, _ := caseBody["content"].(string)
+	formatValid := (format == "" || format == "raw" || format == "markdown") &&
+		(content == "" || content == "full" || (content == "main" && format == "markdown"))
+	if formatValid {
+		opts.Format, opts.Content = format, content
+	}
 	idsValid := true
 	if id := c.Request.Headers["X-DD-Request-Id"]; idPattern.MatchString(id) {
 		opts.RequestID = id
@@ -146,7 +156,7 @@ func replay(t *testing.T, c contractCase) {
 
 	page, err := client.Fetch(context.Background(), target, opts)
 
-	if got := rec.get(); bodyIsTarget && idsValid && c.Request.Token {
+	if got := rec.get(); bodyIsTarget && idsValid && formatValid && c.Request.Token {
 		var sent, want any
 		if err := json.Unmarshal(got.body, &sent); err != nil {
 			t.Fatalf("sent body is not JSON: %v", err)
@@ -190,6 +200,8 @@ func replay(t *testing.T, c contractCase) {
 		checkString(t, "session id", page.SessionID, e.SessionID)
 		checkString(t, "session state", page.SessionState, e.SessionState)
 		checkString(t, "final url", page.FinalURL, e.FinalURL)
+		checkString(t, "format", page.Format, e.Format)
+		checkString(t, "format reason", page.FormatReason, e.FormatReason)
 		if e.Redirects != nil && (page.Redirects == nil || *page.Redirects != *e.Redirects) {
 			t.Errorf("redirects %v, want %d", page.Redirects, *e.Redirects)
 		}
@@ -297,4 +309,5 @@ var expectedKind = map[statusCode]doublecrawl.Kind{
 	{500, "internal_error"}:            doublecrawl.KindServer,
 	{502, "invalid_target_answer"}:     doublecrawl.KindServer,
 	{502, "target_unreached"}:          doublecrawl.KindTargetUnreached,
+	{502, "response_too_large"}:        doublecrawl.KindServer,
 }

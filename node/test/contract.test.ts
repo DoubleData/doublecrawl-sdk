@@ -29,11 +29,13 @@ const errorClass = (status: number, code: unknown) => {
   return sdk.APIError;
 };
 
-function parseTarget(body: string | undefined): { url: string; method: string; headers: Record<string, string[]> } | null {
+type Target = Pick<FetchOptions, 'format' | 'content'> & { url: string; method: string; headers: Record<string, string[]> };
+
+function parseTarget(body: string | undefined): Target | null {
   try {
     const parsed = JSON.parse(body ?? '') as Record<string, unknown>;
     if (typeof parsed !== 'object' || parsed === null || 'expect' in parsed) return null;
-    return parsed as { url: string; method: string; headers: Record<string, string[]> };
+    return parsed as Target;
   } catch {
     return null;
   }
@@ -59,9 +61,14 @@ describe.skipIf(!hasContract)('contract replay', () => {
     const requestId = c.request.headers?.['X-DD-Request-Id'];
     const sessionId = c.request.headers?.['X-DD-Session-Id'];
     const idsValid = requestId !== undefined && ID.test(requestId) && (sessionId === undefined || ID.test(sessionId));
+    // A format or content the SDK would refuse is left out, so the service's own answer to it is replayed.
+    const formatValid =
+      [undefined, 'raw', 'markdown'].includes(target?.format) &&
+      (target?.content === undefined || target.content === 'full' || (target.content === 'main' && target.format === 'markdown'));
     const options: FetchOptions = {
       method: target?.method ?? 'GET',
       headers: target?.headers ?? {},
+      ...(formatValid && { format: target?.format, content: target?.content }),
       ...(requestId !== undefined && ID.test(requestId) && { requestId }),
       ...(sessionId !== undefined && { sessionId: ID.test(sessionId) ? sessionId : 'client-chosen' }),
     };
@@ -74,7 +81,7 @@ describe.skipIf(!hasContract)('contract replay', () => {
     }
 
     expect(server.received).toHaveLength(1);
-    if (target && idsValid && c.request.token) {
+    if (target && idsValid && formatValid && c.request.token) {
       const sent = server.received[0]!;
       // The fixtures predate headerOrder: the SDK adds it in the order the headers were given.
       const names = Object.keys(target.headers);
@@ -102,6 +109,8 @@ describe.skipIf(!hasContract)('contract replay', () => {
       if ('finalUrl' in e) expect(page.finalUrl).toBe(e.finalUrl);
       if ('redirects' in e) expect(page.redirects).toBe(e.redirects);
       if ('retryAfterMs' in e) expect(page.retryAfterMs).toBe(e.retryAfterMs);
+      expect(page.format).toBe(e.format ?? null);
+      expect(page.formatReason).toBe(e.formatReason ?? null);
     } else {
       expect((result as object).constructor).toBe(errorClass(c.response.status, e.code));
       const err = result as sdk.APIError;
@@ -145,6 +154,11 @@ describe('request', () => {
     );
     expect(last().headers['x-dd-session-id']).toBe('s-1');
     expect(last().headers['x-dd-request-id']).toBe('r-1');
+
+    await client.fetch('https://example.com/', { format: 'markdown', content: 'main' });
+    expect(sentBody()).toBe(
+      '{"url":"https://example.com/","method":"GET","headers":{},"format":"markdown","content":"main"}',
+    );
 
     await client.fetch('https://example.com/', { redirect: 'follow', body: new Uint8Array([0, 255]) });
     expect(sentBody()).toBe('{"url":"https://example.com/","method":"GET","headers":{},"body":"AP8="}');

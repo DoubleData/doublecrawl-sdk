@@ -136,6 +136,8 @@ class _BaseClient:
         country: Optional[str],
         session_id: Optional[str],
         redirect: Optional[str],
+        format: Optional[str],
+        content: Optional[str],
         request_id: Optional[str],
         timeout: Optional[float],
     ) -> Request:
@@ -149,6 +151,8 @@ class _BaseClient:
             country=country,
             session_id=session_id,
             redirect=redirect,
+            format=format,
+            content=content,
             request_id=request_id,
             timeout=self._timeout if timeout is None else timeout,
         )
@@ -374,6 +378,8 @@ class DoubleCrawl(_BaseClient):
         country: Optional[str] = None,
         session_id: Optional[str] = None,
         redirect: Optional[Literal["follow", "manual"]] = None,
+        format: Optional[Literal["raw", "markdown"]] = None,
+        content: Optional[Literal["full", "main"]] = None,
         request_id: Optional[str] = None,
         timeout: Optional[float] = None,
     ) -> Page:
@@ -389,6 +395,10 @@ class DoubleCrawl(_BaseClient):
             country: Two-letter country the target should be reached from.
             session_id: Sends requests with the same id from one exit address.
             redirect: `follow` (default) or `manual`.
+            format: `raw` (default) or `markdown` to turn an HTML page into Markdown; check
+                `Page.format`, as what is not HTML comes back as sent.
+            content: `full` (default) or `main` to leave out menus, headers, footers and
+                asides; needs `format="markdown"`.
             request_id: Id to file the request under; random when omitted.
             timeout: Seconds the call may take; defaults to the client's, at least 90.
 
@@ -400,7 +410,17 @@ class DoubleCrawl(_BaseClient):
                 no API server was usable.
         """
         req = self._prepare(
-            url, method, headers, body, country, session_id, redirect, request_id, timeout
+            url,
+            method,
+            headers,
+            body,
+            country,
+            session_id,
+            redirect,
+            format,
+            content,
+            request_id,
+            timeout,
         )
         deadline = monotonic() + req.timeout
         attempt = 0
@@ -544,6 +564,8 @@ class AsyncDoubleCrawl(_BaseClient):
         country: Optional[str] = None,
         session_id: Optional[str] = None,
         redirect: Optional[Literal["follow", "manual"]] = None,
+        format: Optional[Literal["raw", "markdown"]] = None,
+        content: Optional[Literal["full", "main"]] = None,
         request_id: Optional[str] = None,
         timeout: Optional[float] = None,
     ) -> Page:
@@ -559,6 +581,10 @@ class AsyncDoubleCrawl(_BaseClient):
             country: Two-letter country the target should be reached from.
             session_id: Sends requests with the same id from one exit address.
             redirect: `follow` (default) or `manual`.
+            format: `raw` (default) or `markdown` to turn an HTML page into Markdown; check
+                `Page.format`, as what is not HTML comes back as sent.
+            content: `full` (default) or `main` to leave out menus, headers, footers and
+                asides; needs `format="markdown"`.
             request_id: Id to file the request under; random when omitted.
             timeout: Seconds the call may take; defaults to the client's, at least 90.
 
@@ -570,7 +596,17 @@ class AsyncDoubleCrawl(_BaseClient):
                 no API server was usable.
         """
         req = self._prepare(
-            url, method, headers, body, country, session_id, redirect, request_id, timeout
+            url,
+            method,
+            headers,
+            body,
+            country,
+            session_id,
+            redirect,
+            format,
+            content,
+            request_id,
+            timeout,
         )
         deadline = monotonic() + req.timeout
         attempt = 0

@@ -76,22 +76,25 @@ module DoubleCrawl
     # @param redirect [String, nil] +"follow"+ (default) or +"manual"+
     # @param request_id [String, nil] id for the request; random when omitted
     # @param timeout [Numeric, nil] overrides the client's timeout for this call; at least 90
+    # @param format [String, nil] +"raw"+ (default) or +"markdown"+; see {Page#format} for what came back
+    # @param content [String, nil] +"full"+ (default) or +"main"+, the page without its menus, header and
+    #   footer; needs +format: "markdown"+
     # @return [Page] the target's answer, whatever its status
     # @raise [ValidationError] an argument is invalid; nothing was sent
     # @raise [ConfigurationError] no API key is set
     # @raise [APIError] the service answered with an error
     # @raise [APIConnectionError] the service could not be reached
     def fetch(url, method: "GET", headers: {}, body: nil, country: nil, session_id: nil, redirect: nil,
-      request_id: nil, timeout: nil)
+      request_id: nil, timeout: nil, format: nil, content: nil)
       headers ||= {}
-      validate(url, method, headers, body, country, session_id, redirect, request_id, timeout)
+      validate(url, method, headers, body, country, session_id, redirect, request_id, timeout, format, content)
       method = "GET" if method.empty?
       unless @api_key
         raise ConfigurationError,
           "no API key: pass api_key: or set DOUBLECRAWL_API_KEY (create one at https://app.doublecrawl.com/keys)"
       end
 
-      payload = payload(url, method, headers, body, country, redirect)
+      payload = payload(url, method, headers, body, country, redirect, format, content)
       deadline = deadline(timeout || @timeout)
       request_id ||= SecureRandom.hex(16)
       idempotent = IDEMPOTENT.include?(method.upcase)
@@ -118,7 +121,7 @@ module DoubleCrawl
 
     private
 
-    def validate(url, method, headers, body, country, session_id, redirect, request_id, timeout)
+    def validate(url, method, headers, body, country, session_id, redirect, request_id, timeout, format, content)
       invalid("url must be an absolute http or https URL") unless absolute_http?(url)
       invalid("method must be a String") unless method.is_a?(String)
       invalid("headers must be a Hash") unless headers.is_a?(Hash)
@@ -130,6 +133,9 @@ module DoubleCrawl
       invalid("country must be a two-letter code") unless country.nil? || matches?(/\A[A-Za-z]{2}\z/, country)
       invalid("session_id must be 1-128 characters of [A-Za-z0-9._-]") unless session_id.nil? || matches?(ID, session_id)
       invalid("redirect must be \"follow\" or \"manual\"") unless [nil, "follow", "manual"].include?(redirect)
+      invalid("format must be \"raw\" or \"markdown\"") unless [nil, "raw", "markdown"].include?(format)
+      invalid("content must be \"full\" or \"main\"") unless [nil, "full", "main"].include?(content)
+      invalid("content \"main\" needs format \"markdown\"") if content == "main" && format != "markdown"
       invalid("request_id must be 1-128 characters of [A-Za-z0-9._-]") unless request_id.nil? || matches?(ID, request_id)
       invalid(TIMEOUT_RULE) unless timeout.nil? || timeout?(timeout)
     end

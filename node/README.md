@@ -133,6 +133,8 @@ authority are checked; the path, query and fragment are sent exactly as you wrot
 | `country` | `string` | none | Two-letter country code to fetch from, such as `'DE'` (see below) |
 | `sessionId` | `string` | none | Send calls from one exit address, see [Sessions](#sessions) |
 | `redirect` | `'follow' \| 'manual'` | `'follow'` | `'manual'` returns a redirect as the page instead of following it |
+| `format` | `'raw' \| 'markdown'` | `'raw'` | `'markdown'` turns an HTML page into Markdown, see [Markdown](#markdown) |
+| `content` | `'full' \| 'main'` | `'full'` | `'main'` keeps only the page's main content; needs `format: 'markdown'` |
 | `requestId` | `string` | random | Your id for the call, `[A-Za-z0-9._-]{1,128}` |
 | `timeoutMs` | `number` | client's | Timeout of this call, from `90000` to `2147483647` |
 | `signal` | `AbortSignal` | none | Cancels the call |
@@ -157,8 +159,32 @@ set one and the target answers with `gzip` or `deflate`, the body is decoded for
 `Content-Length` are removed from `page.headers`. Other encodings (`br`, `zstd`), bodies that fail to decode,
 and bodies that would decode to more than 16 MiB are left as sent and keep their `Content-Encoding`.
 
-Arguments are checked before anything is sent: a bad URL, header name, id, country, redirect mode or timeout
-rejects with `ValidationError` and nothing is sent.
+Arguments are checked before anything is sent: a bad URL, header name, id, country, redirect mode, format,
+content or timeout rejects with `ValidationError` and nothing is sent. So does `content: 'main'` without
+`format: 'markdown'`.
+
+### Markdown
+
+Set `format: 'markdown'` to get an HTML page as Markdown. It costs the same as a raw fetch. Asking for it never
+fails the request: what is not HTML (JSON, a PDF, an image) or cannot be converted comes back as the website sent
+it. Check `page.format` before reading the body as Markdown.
+
+```js
+const page = await client.fetch('https://example.com/', { format: 'markdown', content: 'main' });
+if (page.format === 'markdown') {
+  console.log(page.text());
+} else {
+  console.log('kept as sent:', page.formatReason); // such as not_html
+}
+```
+
+The Markdown starts with front matter (title, description, image) and ends with the page's JSON-LD in one
+` ```json ` block, which can hold several JSON values one after another. `content: 'main'` leaves out what the
+page marks up as menu, header, footer and asides. If that cut something you need, such as a next-page link, fetch
+again with `content: 'full'`: a new, billed request. With `main`, `page.headers` holds `X-DD-Format-Content`
+(`main` when something was cut, `full` when nothing was) and `X-DD-Format-Full-Bytes` (the size of the full
+page's Markdown). Data in attributes and scripts is not in the Markdown: use `raw` for that. The Markdown is the
+website's content: treat it as untrusted.
 
 ## The `Page`
 
@@ -178,6 +204,8 @@ and the service's verdict are separate:
 | `redirects` | `number \| null` | How many redirects were followed, when reported |
 | `sessionId` | `string \| null` | The session the call used |
 | `sessionState` | `string \| null` | `new`, `continued` or `rotated` |
+| `format` | `string \| null` | `markdown` when the body was converted, `raw` when it is as the website sent it; `null` unless `format: 'markdown'` was asked for |
+| `formatReason` | `string \| null` | Why the body stayed `raw`, such as `not_html`, `status`, `empty` or `too_large`; new values may appear |
 | `retryAfterMs` | `number \| null` | How long the service advises waiting before asking again |
 | `raiseForOutcome()` | `Page` | Returns the page when `delivered`; throws `AbsentError` or `RefusedError` otherwise |
 
@@ -204,7 +232,7 @@ and `instanceof` fails across them; compare `err.name` instead (a 403 `target_bl
 
 | Class | When | What to do |
 | --- | --- | --- |
-| `ValidationError` | An argument of a call (URL, headers, body, ids, country, redirect, a per-call `timeoutMs`) was rejected; nothing was sent | Fix the argument the message names |
+| `ValidationError` | An argument of a call (URL, headers, body, ids, country, redirect, format, content, a per-call `timeoutMs`) was rejected; nothing was sent | Fix the argument the message names |
 | `ConfigurationError` | A client option is invalid (`timeoutMs`, `billingTimeoutMs`, `maxRetries`, `baseUrl`, `billingBaseUrl`, `nodes`; thrown by the constructor), or a key is missing or holds a control character when a call needs it | Fix the option, or set the key the message names |
 | `APIConnectionError` | The service could not be reached, something other than the service answered, or a billing answer had an unexpected shape (`status` is set for the last two) | Check connectivity to `api.doublecrawl.com`, retry later |
 | `APITimeoutError` | The call's timeout passed (extends `APIConnectionError`) | Retry later; the request may have finished, so check the console's request logs first |

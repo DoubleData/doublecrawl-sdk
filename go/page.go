@@ -56,6 +56,12 @@ type Page struct {
 	SessionID string
 	// SessionState is the session's state as sent (SessionNew, SessionContinued or SessionRotated); empty without a session.
 	SessionState string
+	// Format is "markdown" when the body was turned into Markdown, "raw" when it is as the
+	// website sent it; empty unless FetchOptions.Format "markdown" was asked for.
+	Format string
+	// FormatReason says why the body stayed "raw" ("not_html", "status", "empty",
+	// "too_large", ...); empty otherwise. New values may appear.
+	FormatReason string
 	// RetryAfter is the service's advice on when to ask again: nil when it gave none,
 	// zero to ask again now. The target's own Retry-After header is in Header, never read here.
 	RetryAfter *time.Duration
@@ -105,6 +111,8 @@ func newPage(resp *http.Response, body []byte) *Page {
 		Redirects:    redirects(header),
 		SessionID:    header.Get("X-DD-Session-Id"),
 		SessionState: header.Get("X-DD-Session-State"),
+		Format:       header.Get("X-DD-Format"),
+		FormatReason: header.Get("X-DD-Format-Reason"),
 		RetryAfter:   retryAfterMs(header),
 	}
 }

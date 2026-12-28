@@ -171,7 +171,7 @@ module DoubleCrawl
     end
 
     # @return [String] the JSON body of +POST /request+, keys in wire order, absent ones omitted
-    def payload(url, method, headers, body, country, redirect)
+    def payload(url, method, headers, body, country, redirect, format, content)
       headers = headers.to_h { |name, value| [name.to_s, Array(value).map(&:to_s)] }
       JSON.generate({
         url: url,
@@ -182,7 +182,9 @@ module DoubleCrawl
         headerOrder: (headers.keys.first(64) unless headers.empty?),
         body: body && [(body.encoding == Encoding::BINARY) ? body : body.encode(Encoding::UTF_8)].pack("m0"),
         country: country&.downcase,
-        redirect: (redirect if redirect == "manual")
+        redirect: (redirect if redirect == "manual"),
+        format: format,
+        content: content
       }.compact)
     end
 
