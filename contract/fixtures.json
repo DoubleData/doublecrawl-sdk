@@ -14,6 +14,10 @@
     "apiOutcome": "X-DD-Api-Outcome",
     "fetchOutcome": "X-DD-Fetch-Outcome",
     "finalUrl": "X-DD-Final-Url",
+    "format": "X-DD-Format",
+    "formatContent": "X-DD-Format-Content",
+    "formatFullBytes": "X-DD-Format-Full-Bytes",
+    "formatReason": "X-DD-Format-Reason",
     "redirects": "X-DD-Redirects",
     "requestId": "X-DD-Request-Id",
     "retryAfterMs": "X-DD-Retry-After-Ms",
@@ -58,6 +62,7 @@
     "payload_too_large": 413,
     "request_timeout": 408,
     "requester_suspended": 403,
+    "response_too_large": 502,
     "target_not_allowed": 400,
     "target_rate_limited": 429,
     "target_unreached": 502,
@@ -2517,6 +2522,321 @@
         "answeredBy": "double-router",
         "requestId": "contract-55",
         "code": "target_rate_limited"
+      }
+    },
+    {
+      "name": "format: markdown, a page converted",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-56"
+        },
+        "body": "{\"format\":\"markdown\",\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          [
+            "Content-Type",
+            "text/markdown; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Format",
+            "markdown"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-56"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "delivered"
+          ]
+        ],
+        "bodyBase64": "IyBUCg=="
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-56",
+        "targetOutcome": "delivered",
+        "apiOutcome": "obtained",
+        "bodyText": "# T\n",
+        "format": "markdown"
+      }
+    },
+    {
+      "name": "format: markdown, not a page",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-57"
+        },
+        "body": "{\"format\":\"markdown\",\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Format",
+            "raw"
+          ],
+          [
+            "X-Dd-Format-Reason",
+            "not_html"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-57"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "delivered"
+          ]
+        ],
+        "bodyBase64": "eyJhIjoxfQ=="
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-57",
+        "targetOutcome": "delivered",
+        "apiOutcome": "obtained",
+        "bodyText": "{\"a\":1}",
+        "format": "raw",
+        "formatReason": "not_html"
+      }
+    },
+    {
+      "name": "format: an unknown value",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-58"
+        },
+        "body": "{\"format\":\"pdf\",\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 400,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-58"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoiaW52YWxpZF9yZXF1ZXN0IiwiZXJyb3IiOiJmb3JtYXQgXCJwZGZcIiBpcyBub3QgcmF3IG9yIG1hcmtkb3duIiwicmVxdWVzdElkIjoiY29udHJhY3QtNTgifQ=="
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-58",
+        "code": "invalid_request"
+      }
+    },
+    {
+      "name": "format: markdown, the main content",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-59"
+        },
+        "body": "{\"content\":\"main\",\"format\":\"markdown\",\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          [
+            "Content-Type",
+            "text/markdown; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "target"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "obtained"
+          ],
+          [
+            "X-Dd-Format",
+            "markdown"
+          ],
+          [
+            "X-Dd-Format-Content",
+            "main"
+          ],
+          [
+            "X-Dd-Format-Full-Bytes",
+            "48213"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-59"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "delivered"
+          ]
+        ],
+        "bodyBase64": "IyBUCg=="
+      },
+      "expect": {
+        "answeredBy": "target",
+        "requestId": "contract-59",
+        "targetOutcome": "delivered",
+        "apiOutcome": "obtained",
+        "bodyText": "# T\n",
+        "format": "markdown",
+        "formatContent": "main",
+        "formatFullBytes": 48213
+      }
+    },
+    {
+      "name": "content: main without markdown",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-60"
+        },
+        "body": "{\"content\":\"main\",\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 400,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-60"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoiaW52YWxpZF9yZXF1ZXN0IiwiZXJyb3IiOiJjb250ZW50IFwibWFpblwiIG5lZWRzIGZvcm1hdCBcIm1hcmtkb3duXCIiLCJyZXF1ZXN0SWQiOiJjb250cmFjdC02MCJ9"
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-60",
+        "code": "invalid_request"
+      }
+    },
+    {
+      "name": "content: an unknown value",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-61"
+        },
+        "body": "{\"content\":\"article\",\"format\":\"markdown\",\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 400,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-61"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoiaW52YWxpZF9yZXF1ZXN0IiwiZXJyb3IiOiJjb250ZW50IFwiYXJ0aWNsZVwiIGlzIG5vdCBmdWxsIG9yIG1haW4iLCJyZXF1ZXN0SWQiOiJjb250cmFjdC02MSJ9"
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-61",
+        "code": "invalid_request"
+      }
+    },
+    {
+      "name": "target answer too large",
+      "request": {
+        "method": "POST",
+        "path": "/request",
+        "token": true,
+        "headers": {
+          "X-DD-Request-Id": "contract-62"
+        },
+        "body": "{\"headers\":{\"Accept\":[\"application/json\"]},\"method\":\"GET\",\"url\":\"https://example.com/menu/pizza\"}"
+      },
+      "response": {
+        "status": 502,
+        "headers": [
+          [
+            "Content-Type",
+            "application/json; charset=utf-8"
+          ],
+          [
+            "X-Dd-Answered-By",
+            "double-router"
+          ],
+          [
+            "X-Dd-Api-Outcome",
+            "no_route_reached"
+          ],
+          [
+            "X-Dd-Request-Id",
+            "contract-62"
+          ],
+          [
+            "X-Dd-Target-Outcome",
+            "unreached"
+          ]
+        ],
+        "bodyBase64": "eyJjb2RlIjoicmVzcG9uc2VfdG9vX2xhcmdlIiwiZXJyb3IiOiJ0aGUgdGFyZ2V0J3MgYW5zd2VyIGlzIGxhcmdlciB0aGFuIHRoZSA2NCBNaUIgRG91YmxlIFJvdXRlciByZWxheXMiLCJyZXF1ZXN0SWQiOiJjb250cmFjdC02MiJ9"
+      },
+      "expect": {
+        "answeredBy": "double-router",
+        "requestId": "contract-62",
+        "code": "response_too_large",
+        "targetOutcome": "unreached",
+        "apiOutcome": "no_route_reached"
       }
     }
   ]
