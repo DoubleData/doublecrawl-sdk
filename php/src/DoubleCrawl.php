@@ -25,7 +25,7 @@ use Psr\Http\Message\ResponseInterface;
 final class DoubleCrawl
 {
     /** Version of this SDK, sent in the User-Agent header. */
-    public const VERSION = '0.1.0'; // x-release-please-version
+    public const VERSION = '0.2.0'; // x-release-please-version
     /** Where fetch sends requests unless baseUrl says otherwise. */
     public const DEFAULT_BASE_URL = 'https://api.doublecrawl.com';
     /** Where billing calls go unless billingBaseUrl says otherwise. */

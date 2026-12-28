@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- Markdown output: `FetchOptions.Format` (`"raw"`, `"markdown"`) and `FetchOptions.Content` (`"full"`, `"main"`).
+  `Page.Format` and `Page.FormatReason` say what came back; a page that cannot be converted arrives as the website sent it.
+- `KindTargetBlocked` for a 403 `target_blocked`. `errors.Is` with `ErrPermissionDenied` still matches it; a direct
+  `err.Kind == KindPermissionDenied` no longer does.
+
 ## 0.1.0
 
 - `Client` from `New(opts ...Option)` with `Fetch(ctx, url, *FetchOptions)`: method, headers (multi-value),

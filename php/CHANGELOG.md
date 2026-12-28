@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- Markdown output: `fetch` arguments `format` (`raw`, `markdown`) and `content` (`full`, `main`).
+  `$page->format` and `$page->formatReason` say what came back; a page that cannot be converted arrives as the website sent it.
+- `TargetBlockedException` for a 403 `target_blocked`.
+
 ## 0.1.0
 
 - `DoubleCrawl` client with `fetch($url, ...)`: method, headers (multi-value), body, country, sessions, manual

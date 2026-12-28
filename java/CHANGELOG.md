@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- Markdown output: `FetchRequest` options `format(Format)` and `content(Content)`.
+  `Page.format()` and `Page.formatReason()` say what came back; a page that cannot be converted arrives as the website sent it.
+- `TargetBlockedException` for a 403 `target_blocked`.
+
 ## 0.1.0
 
 - `DoubleCrawl` client, built with `DoubleCrawl.builder()` or `DoubleCrawl.fromEnv()`; thread-safe and

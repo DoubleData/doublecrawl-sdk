@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- Markdown output: `fetch` options `format` (`'raw'`, `'markdown'`) and `content` (`'full'`, `'main'`).
+  `page.format` and `page.formatReason` say what came back; a page that cannot be converted arrives as the website sent it.
+- `TargetBlockedError` for a 403 `target_blocked`.
+
 ## 0.1.1
 
 - Published as `@doublecrawl/sdk`, with npm provenance.
