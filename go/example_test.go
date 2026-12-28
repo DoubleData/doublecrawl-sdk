@@ -192,6 +192,23 @@ func ExampleFetchOptions_session() {
 	fmt.Println(first.SessionState, second.SessionState) // new continued
 }
 
+func ExampleFetchOptions_markdown() {
+	ctx := context.Background()
+	client, err := doublecrawl.New()
+	if err != nil {
+		log.Fatal(err)
+	}
+	page, err := client.Fetch(ctx, "https://example.com/", &doublecrawl.FetchOptions{Format: "markdown", Content: "main"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if page.Format == "markdown" {
+		fmt.Println(page.Text())
+	} else {
+		fmt.Println("kept as sent:", page.FormatReason) // such as not_html
+	}
+}
+
 func ExampleBilling_Usage() {
 	client, err := doublecrawl.New()
 	if err != nil {

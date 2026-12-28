@@ -43,6 +43,12 @@ type FetchOptions struct {
 	SessionID string
 	// Redirect is "follow" (the default) or "manual".
 	Redirect string
+	// Format is "raw" (the default) or "markdown" to turn an HTML page into Markdown.
+	// Check Page.Format: what is not HTML comes back as the website sent it.
+	Format string
+	// Content is "full" (the default) or "main" to leave out what the page marks up as
+	// menu, header, footer and asides; "main" needs Format "markdown".
+	Content string
 	// RequestID identifies the call: 1 to 128 of [A-Za-z0-9._-]; the default is 32 random hex digits.
 	RequestID string
 	// Timeout overrides the client's timeout for this call; at least 90 s.
@@ -64,6 +70,8 @@ type wireRequest struct {
 	Body        []byte      `json:"body,omitempty"`
 	Country     string      `json:"country,omitempty"`
 	Redirect    string      `json:"redirect,omitempty"`
+	Format      string      `json:"format,omitempty"`
+	Content     string      `json:"content,omitempty"`
 }
 
 // Fetch asks the service for target and returns the target's answer as a Page,
@@ -368,11 +376,20 @@ func buildRequest(target string, opts *FetchOptions) (*wireRequest, error) {
 	if opts.Redirect != "" && opts.Redirect != "follow" && opts.Redirect != "manual" {
 		return nil, validationError(`redirect must be "follow" or "manual", got %q`, opts.Redirect)
 	}
+	if opts.Format != "" && opts.Format != "raw" && opts.Format != "markdown" {
+		return nil, validationError(`format must be "raw" or "markdown", got %q`, opts.Format)
+	}
+	if opts.Content != "" && opts.Content != "full" && opts.Content != "main" {
+		return nil, validationError(`content must be "full" or "main", got %q`, opts.Content)
+	}
+	if opts.Content == "main" && opts.Format != "markdown" {
+		return nil, validationError(`content "main" needs format "markdown"`)
+	}
 	method := strings.ToUpper(opts.Method)
 	if method == "" {
 		method = http.MethodGet
 	}
-	wire := &wireRequest{URL: target, Method: method, Headers: headers, HeaderOrder: opts.HeaderOrder, Body: opts.Body, Country: strings.ToLower(opts.Country)}
+	wire := &wireRequest{URL: target, Method: method, Headers: headers, HeaderOrder: opts.HeaderOrder, Body: opts.Body, Country: strings.ToLower(opts.Country), Format: opts.Format, Content: opts.Content}
 	if opts.Redirect == "manual" {
 		wire.Redirect = "manual"
 	}

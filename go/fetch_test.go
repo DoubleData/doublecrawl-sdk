@@ -141,6 +141,13 @@ func TestValidationRejectsRedirect(t *testing.T) {
 	expectValidation(t, "https://example.com/", &doublecrawl.FetchOptions{Redirect: "never"})
 }
 
+func TestValidationRejectsFormatAndContent(t *testing.T) {
+	expectValidation(t, "https://example.com/", &doublecrawl.FetchOptions{Format: "pdf"})
+	expectValidation(t, "https://example.com/", &doublecrawl.FetchOptions{Format: "markdown", Content: "some"})
+	expectValidation(t, "https://example.com/", &doublecrawl.FetchOptions{Content: "main"})
+	expectValidation(t, "https://example.com/", &doublecrawl.FetchOptions{Format: "raw", Content: "main"})
+}
+
 func TestValidationRejectsTimeout(t *testing.T) {
 	err := expectValidation(t, "https://example.com/", &doublecrawl.FetchOptions{Timeout: 10 * time.Second})
 	if !strings.Contains(err.Error(), "85 s") {
@@ -186,6 +193,13 @@ func TestRequestBodyShape(t *testing.T) {
 	}
 	if id := got.header.Get("X-DD-Request-Id"); len(id) != 32 {
 		t.Errorf("generated request id %q is not 32 hex", id)
+	}
+
+	if _, err := c.Fetch(context.Background(), "https://example.com/", &doublecrawl.FetchOptions{Format: "markdown", Content: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"url":"https://example.com/","method":"GET","headers":{},"format":"markdown","content":"main"}`; string(rec.get().body) != want {
+		t.Errorf("markdown body\n got %s\nwant %s", rec.get().body, want)
 	}
 
 	if _, err := c.Fetch(context.Background(), "https://example.com/", &doublecrawl.FetchOptions{Redirect: "follow"}); err != nil {
@@ -577,6 +591,24 @@ func TestRedirectsNilWhenNotReported(t *testing.T) {
 	}
 	if page.Redirects == nil || *page.Redirects != 0 {
 		t.Errorf("redirects %v, want 0", page.Redirects)
+	}
+}
+
+func TestPageFormatFields(t *testing.T) {
+	srv, _ := fakeService(t, 200, delivered(), nil)
+	page, err := newClient(t, srv).Fetch(context.Background(), "https://example.com/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Format != "" || page.FormatReason != "" {
+		t.Errorf("format %q, reason %q, want both empty", page.Format, page.FormatReason)
+	}
+	srv, _ = fakeService(t, 200, delivered("X-DD-Format", "raw", "X-DD-Format-Reason", "not_html"), nil)
+	if page, err = newClient(t, srv).Fetch(context.Background(), "https://example.com/", nil); err != nil {
+		t.Fatal(err)
+	}
+	if page.Format != "raw" || page.FormatReason != "not_html" {
+		t.Errorf("format %q, reason %q, want raw, not_html", page.Format, page.FormatReason)
 	}
 }
 
