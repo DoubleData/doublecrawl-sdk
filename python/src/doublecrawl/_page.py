@@ -33,6 +33,10 @@ class Page:
         session_id: The session the request ran in, when one was asked for.
         session_state: `new`, `continued` or `rotated`, for a session request.
         retry_after_ms: When the service advises trying again, how long to wait.
+        format: `markdown` when the body was turned into Markdown, `raw` when it is as the
+            website sent it; None unless `format="markdown"` was asked for.
+        format_reason: Why the body stayed `raw` (`not_html`, `status`, `empty`,
+            `too_large`, ...); new values may appear.
     """
 
     status: int
@@ -45,6 +49,8 @@ class Page:
     session_id: Optional[str]
     session_state: Optional[SessionState]
     retry_after_ms: Optional[int]
+    format: Optional[Union[Literal["markdown", "raw"], str]] = None
+    format_reason: Optional[str] = None
 
     def text(self) -> str:
         """The body as UTF-8, invalid bytes replaced with U+FFFD."""

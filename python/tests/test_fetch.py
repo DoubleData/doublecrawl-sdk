@@ -52,6 +52,10 @@ from .conftest import KEY, Call, Fetch, Recorder, answer, closed_port_url, route
         ("request_id", {"request_id": ""}),
         ("country", {"country": "DEU"}),
         ("redirect", {"redirect": "error"}),
+        ("format", {"format": "pdf"}),
+        ("content", {"format": "markdown", "content": "some"}),
+        ("content", {"content": "main"}),
+        ("content", {"format": "raw", "content": "main"}),
         ("timeout", {"timeout": 10}),
         ("timeout", {"timeout": 89.999}),
         ("timeout", {"timeout": "95"}),
@@ -144,6 +148,12 @@ def test_request_body_shape(fetch: Fetch) -> None:
         b'{"url":"https://example.com/a","method":"POST","headers":{"Accept":["text/html"]},'
         b'"headerOrder":["Accept"],'
         b'"body":"emHFvMOzxYLEhw==","country":"de","redirect":"manual"}'
+    )
+
+    fetch(recorder, "https://example.com/c", format="markdown", content="main")
+    assert recorder.requests[-1].content == (
+        b'{"url":"https://example.com/c","method":"GET","headers":{},'
+        b'"format":"markdown","content":"main"}'
     )
 
     fetch(recorder, "https://example.com/b", redirect="follow")
@@ -368,6 +378,13 @@ def test_page_fields(fetch: Fetch) -> None:
     assert page.json() == {"a": [1]}
     assert (page.request_id, page.session_id, page.session_state) == ("r-9", "s-9", "new")
     assert (page.final_url, page.redirects, page.retry_after_ms) == (None, None, None)
+    assert (page.format, page.format_reason) == (None, None)
+
+
+def test_page_format_fields(fetch: Fetch) -> None:
+    headers = [("X-DD-Format", "raw"), ("X-DD-Format-Reason", "not_html")]
+    page = fetch(Recorder(target(b"{}", headers)))
+    assert (page.format, page.format_reason) == ("raw", "not_html")
 
 
 def test_raise_for_outcome(fetch: Fetch) -> None:

@@ -63,15 +63,22 @@ def test_contract_replay(case: dict[str, Any], fetch: Fetch) -> None:
         "request_id": request_id,
         "session_id": session_id if valid_session else "replacement-session",
     }
+    # A format or content the SDK would refuse is left out, so the service's answer is replayed.
+    fmt, content = (body or {}).get("format"), (body or {}).get("content")
+    format_valid = fmt in (None, "raw", "markdown") and (
+        content in (None, "full") or (content == "main" and fmt == "markdown")
+    )
     if body:
         kwargs.update(url=body["url"], method=body["method"], headers=body["headers"])
+        if format_valid:
+            kwargs.update(format=fmt, content=content)
 
     try:
         result: Page | APIError = fetch(recorder, options={"max_retries": 0}, **kwargs)
     except APIError as err:
         result = err
 
-    if body and request_id and valid_session and case["request"]["token"]:
+    if body and format_valid and request_id and valid_session and case["request"]["token"]:
         got = recorder.requests[0]
         # The fixtures predate headerOrder: the SDK adds it in the order the headers were given.
         order = {"headerOrder": list(body["headers"])} if body["headers"] else {}
@@ -101,6 +108,8 @@ def test_contract_replay(case: dict[str, Any], fetch: Fetch) -> None:
         ]:
             if field in expect:
                 assert getattr(result, attr) == expect[field]
+        assert result.format == expect.get("format")
+        assert result.format_reason == expect.get("formatReason")
     else:
         status, code = res["status"], expect["code"]
         cls = ERRORS.get((status, code)) or ERRORS[(status, None)]

@@ -45,6 +45,8 @@ def fake_service() -> Handler:
             echo = {"method": sent["method"], "data": data, "headers": headers}
             echo["json"] = json.loads(data) if data else None
             return target(json.dumps(echo).encode(), [("Content-Type", "application/json")])
+        if sent.get("format") == "markdown":
+            return target(b"# Example Domain\n", [("X-DD-Format", "markdown")])
         extra = []
         session = request.headers.get("X-DD-Session-Id")
         if session is not None:
@@ -57,7 +59,7 @@ def fake_service() -> Handler:
 
 
 def test_readme_has_samples() -> None:
-    assert len(SAMPLES) == 13
+    assert len(SAMPLES) == 14
     assert sum(len(SHOWN.findall(sample)) for sample in SAMPLES) == 4
 
 
