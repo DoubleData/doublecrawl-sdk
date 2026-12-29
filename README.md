@@ -12,8 +12,8 @@
 DoubleCrawl fetches web pages for you through one API call. These are its official SDKs: give one a URL, get back
 the page's status, headers and body, and the service's outcome.
 
-Use it for the pages a plain fetch can't open: you get the site's own page, and refused and unreachable pages are
-not billed ([docs](https://doublecrawl.com/docs/)).
+You get the site's own page: DoubleCrawl picks the route, exit address and browser identity and retries failed tries.
+Refused and unreachable pages are not billed ([docs](https://doublecrawl.com/docs/)).
 
 ```sh
 pip install doublecrawl
@@ -259,8 +259,8 @@ no page while the request is still charged. To stop waiting sooner, use Node's `
 
 ## Sessions
 
-Calls with the same `session_id` leave from the same exit address with the same fingerprint, for flows such as a
-login or a cart. Inside a session a refused request is returned at once, with no retry on another route, so
+Calls with the same `session_id` leave from the same exit address with the same browser identity, for flows such as
+pagination or a cart. Inside a session a refused request is returned at once, with no retry on another route, so
 use a session only when a flow needs one. DoubleCrawl does not store cookies; send them in the headers of each
 call. A page's session state is `new`, `continued` or `rotated` (a new exit address); a session expires after 60
 to 900 seconds idle, or 60 minutes after it began.

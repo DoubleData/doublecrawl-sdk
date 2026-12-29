@@ -335,8 +335,8 @@ page = client.fetch("https://example.com/", timeout: 240)
 
 ## Sessions
 
-Calls with the same `session_id:` leave from the same exit address with the same fingerprint, for flows such as a
-login or a cart. Inside a session a refused request is returned at once, with no retry on another route, so
+Calls with the same `session_id:` leave from the same exit address with the same browser identity, for flows such as
+pagination or a cart. Inside a session a refused request is returned at once, with no retry on another route, so
 use a session only when a flow needs one.
 Pick any id of 1 to 128 characters from `A-Z a-z 0-9 . _ -`.
 
